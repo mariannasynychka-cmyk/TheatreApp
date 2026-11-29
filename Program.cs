@@ -46,6 +46,10 @@ namespace Theatre
                         Pause();
                         break;
                     case "5":
+                        DeletePerformance(ids, titles, genreIds, directors, dates, durations, prices, sold,
+                                          ref count);
+                        Pause();
+                        break;
                     case "6":
                     case "7":
                     case "8":
@@ -621,7 +625,7 @@ namespace Theatre
             }
         }
 
-        // Читає дату й час; порожній Enter лишає поточне значення.
+        // Читає дату й час; порожній Enter лишає поточне значення
         static DateTime ReadDateTimeKeep(string prompt, DateTime current)
         {
             while (true)
@@ -644,7 +648,7 @@ namespace Theatre
         }
 
         // Зміна вистави за номером. Показує поточні значення в підказках, порожній Enter
-        // лишає поле без змін. Номер вистави не редагується.
+        // лишає поле без змін. Номер вистави не редагується
         static void UpdatePerformance(int[] ids, string[] titles, int[] genreIds, string[] directors,
                                       DateTime[] dates, int[] durations, double[] prices, int[] sold, int count)
         {
@@ -679,6 +683,47 @@ namespace Theatre
             prices[index] = price;
             sold[index] = ticketsSold;
             Console.WriteLine($"Виставу №{id} змінено.");
+        }
+
+        // Видалення вистави за номером зі зсувом усіх масивів, підтвердженням і зменшенням лічильника
+        static void DeletePerformance(int[] ids, string[] titles, int[] genreIds, string[] directors,
+                                      DateTime[] dates, int[] durations, double[] prices, int[] sold,
+                                      ref int count)
+        {
+            if (count == 0)
+            {
+                Console.WriteLine("Сховище порожнє.");
+                return;
+            }
+            int id = ReadInt("Номер вистави", 1, 1000000);
+            int index = FindIndexById(ids, count, id);
+            if (index == -1)
+            {
+                Console.WriteLine($"Вистави №{id} немає.");
+                return;
+            }
+            Console.Write($"Видалити виставу №{id} ({titles[index]})? (так/ні): ");
+            string? answer = Console.ReadLine();
+            if (answer == null || answer.Trim().ToLower() != "так")
+            {
+                Console.WriteLine("Скасовано.");
+                return;
+            }
+
+            // Усе після видаленого зсуваємо вліво; цикл до count - 1, усі масиви в одному циклі
+            for (int i = index; i < count - 1; i++)
+            {
+                ids[i] = ids[i + 1];
+                titles[i] = titles[i + 1];
+                genreIds[i] = genreIds[i + 1];
+                directors[i] = directors[i + 1];
+                dates[i] = dates[i + 1];
+                durations[i] = durations[i + 1];
+                prices[i] = prices[i + 1];
+                sold[i] = sold[i + 1];
+            }
+            count--; // номери не перенумеровуються: nextId не чіпаємо
+            Console.WriteLine($"Виставу №{id} видалено. Лишилося записів: {count}.");
         }
 
     }
