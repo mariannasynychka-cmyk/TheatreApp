@@ -63,6 +63,7 @@ namespace Theatre
                     case "11": ShowAbout(); Pause(); break;
                     case "12": ShowRevenueTable(); Pause(); break;
                     case "13": ShowGenreTable(); Pause(); break;
+                    case "14": ShowSummary(ids, titles, prices, sold, count); Pause(); break;
                     case "0":
                         running = false; // а не break: break завершив би лише case
                         Console.WriteLine("До побачення.");
@@ -91,6 +92,7 @@ namespace Theatre
             Console.WriteLine("11 — довідка");
             Console.WriteLine("12 — таблиця виторгу залежно від ціни квитка");
             Console.WriteLine("13 — кількість вистав за жанрами і днями тижня");
+            Console.WriteLine("14 — підсумки");
             Console.WriteLine("0 — вихід");
             Console.Write("Ваш вибір: ");
         }
@@ -724,6 +726,82 @@ namespace Theatre
             }
             count--; // номери не перенумеровуються: nextId не чіпаємо
             Console.WriteLine($"Виставу №{id} видалено. Лишилося записів: {count}.");
+        }
+
+        // Підсумки за один прохід масиву: сума виторгу, найкасовіша вистава (номер і виторг),
+        // найбільша й найменша ціна квитка з номерами вистав, середня ціна
+        // Кожна величина віддається через out. Нічого не виводить
+        static void CalculateSummary(int[] ids, double[] prices, int[] sold, int count,
+                                     out double totalRevenue, out int topId, out double topRevenue,
+                                     out double maxPrice, out int maxPriceId,
+                                     out double minPrice, out int minPriceId, out double averagePrice)
+        {
+            // out-параметри мають отримати значення на будь-якій гілці
+            totalRevenue = 0;
+            topId = 0;
+            topRevenue = 0;
+            maxPrice = 0;
+            maxPriceId = 0;
+            minPrice = 0;
+            minPriceId = 0;
+            averagePrice = 0;
+            if (count == 0)
+            {
+                return; // порожнє сховище: звертатися до prices[0] не можна
+            }
+
+            // Екстремуми починаємо з першого елемента, а не з нуля
+            topId = ids[0];
+            topRevenue = CalculateRevenue(prices[0], sold[0]);
+            maxPrice = prices[0];
+            maxPriceId = ids[0];
+            minPrice = prices[0];
+            minPriceId = ids[0];
+            double priceSum = 0;
+
+            for (int i = 0; i < count; i++) // усе рахується в одному циклі
+            {
+                double revenue = CalculateRevenue(prices[i], sold[i]);
+                totalRevenue += revenue;
+                priceSum += prices[i];
+                if (revenue > topRevenue)
+                {
+                    topRevenue = revenue;
+                    topId = ids[i];
+                }
+                if (prices[i] > maxPrice)
+                {
+                    maxPrice = prices[i];
+                    maxPriceId = ids[i];
+                }
+                if (prices[i] < minPrice)
+                {
+                    minPrice = prices[i];
+                    minPriceId = ids[i];
+                }
+            }
+            averagePrice = priceSum / count; // count > 0, тож ділення на нуль неможливе
+        }
+
+        // Пункт меню «підсумки»: викликає розрахунок і виводить результат
+        static void ShowSummary(int[] ids, string[] titles, double[] prices, int[] sold, int count)
+        {
+            if (count == 0)
+            {
+                Console.WriteLine("Сховище порожнє, підсумків немає.");
+                return;
+            }
+            CalculateSummary(ids, prices, sold, count,
+                             out double totalRevenue, out int topId, out double topRevenue,
+                             out double maxPrice, out int maxPriceId,
+                             out double minPrice, out int minPriceId, out double averagePrice);
+            int topIndex = FindIndexById(ids, count, topId);
+            Console.WriteLine($"Записів: {count}");
+            Console.WriteLine($"Загальний виторг сезону: {totalRevenue:F2}");
+            Console.WriteLine($"Найкасовіша вистава: №{topId} {titles[topIndex]} ({topRevenue:F2})");
+            Console.WriteLine($"Найдорожчий квиток: {maxPrice:F2} (вистава №{maxPriceId})");
+            Console.WriteLine($"Найдешевший квиток: {minPrice:F2} (вистава №{minPriceId})");
+            Console.WriteLine($"Середня ціна квитка: {averagePrice:F2}");
         }
 
     }
