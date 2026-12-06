@@ -24,6 +24,14 @@ namespace Theatre
             int count = 0;                                 // скільки місць зайнято
             int nextId = 1;                                // наступний код вистави 
 
+                                                           // Довідник жанрів — друга сутність, теж паралельні масиви (cat — від category)
+            const int CatCapacity = 20;                    // двадцяти позицій вистачить із запасом
+            int[] catIds = new int[CatCapacity];           // код жанру
+            string[] catNames = new string[CatCapacity];   // назва жанру
+            bool[] catActive = new bool[CatCapacity];      // чи активний (вимкнений не видаляємо)
+            int catCount = 0;                              // скільки позицій у довіднику
+            int nextCatId = 1;                             // наступний код жанру
+
             while (running)
             {
                 ShowMenu();
@@ -64,6 +72,9 @@ namespace Theatre
                     case "12": ShowRevenueTable(); Pause(); break;
                     case "13": ShowGenreTable(); Pause(); break;
                     case "14": ShowSummary(ids, titles, prices, sold, count); Pause(); break;
+                    case "15":
+                        ManageCategories(catIds, catNames, catActive, ref catCount, ref nextCatId, CatCapacity);
+                        break;
                     case "0":
                         running = false; // а не break: break завершив би лише case
                         Console.WriteLine("До побачення.");
@@ -93,6 +104,7 @@ namespace Theatre
             Console.WriteLine("12 — таблиця виторгу залежно від ціни квитка");
             Console.WriteLine("13 — кількість вистав за жанрами і днями тижня");
             Console.WriteLine("14 — підсумки");
+            Console.WriteLine("15 — довідник жанрів");
             Console.WriteLine("0 — вихід");
             Console.Write("Ваш вибір: ");
         }
@@ -802,6 +814,88 @@ namespace Theatre
             Console.WriteLine($"Найдорожчий квиток: {maxPrice:F2} (вистава №{maxPriceId})");
             Console.WriteLine($"Найдешевший квиток: {minPrice:F2} (вистава №{minPriceId})");
             Console.WriteLine($"Середня ціна квитка: {averagePrice:F2}");
+        }
+
+        // Додає жанр у довідник. Назва унікальна: порівнюємо без урахування регістру.
+        static void AddCategory(int[] catIds, string[] catNames, bool[] catActive,
+                                ref int catCount, ref int nextCatId, int catCapacity)
+        {
+            if (catCount == catCapacity)
+            {
+                Console.WriteLine("Довідник заповнений.");
+                return;
+            }
+
+            string name = ReadText("Назва жанру: ", 2);
+
+            for (int i = 0; i < catCount; i++)
+            {
+                if (catNames[i].ToLower() == name.ToLower())
+                {
+                    Console.WriteLine("Такий жанр уже є.");
+                    return;
+                }
+            }
+
+            catIds[catCount] = nextCatId;
+            catNames[catCount] = name;
+            catActive[catCount] = true;
+            catCount++;   // лічильники збільшуємо після присвоєнь
+            nextCatId++;
+            Console.WriteLine($"Додано жанр №{catIds[catCount - 1]}.");
+        }
+
+        // Виводить усі позиції довідника з позначкою активності.
+        static void PrintCategories(int[] catIds, string[] catNames, bool[] catActive, int catCount)
+        {
+            if (catCount == 0)
+            {
+                Console.WriteLine("Довідник порожній.");
+                return;
+            }
+            Console.WriteLine($"{"Код",4}  {"Назва",-16}{"Стан",-10}");
+            for (int i = 0; i < catCount; i++)
+            {
+                string state = catActive[i] ? "активний" : "вимкнений";
+                Console.WriteLine($"{catIds[i],4}  {catNames[i],-16}{state,-10}");
+            }
+            Console.WriteLine($"\nПозицій: {catCount}.");
+        }
+
+        static void ManageCategories(int[] catIds, string[] catNames, bool[] catActive,
+                             ref int catCount, ref int nextCatId, int catCapacity)
+        {
+            bool back = false;
+            while (!back)
+            {
+                Console.WriteLine("=== Довідник жанрів ===");
+                Console.WriteLine("1 — показати всі жанри");
+                Console.WriteLine("2 — додати жанр");
+                Console.WriteLine("0 — назад");
+                Console.Write("Ваш вибір: ");
+                string? choice = Console.ReadLine();
+                Console.WriteLine();
+
+                switch (choice)
+                {
+                    case "1":
+                        PrintCategories(catIds, catNames, catActive, catCount);
+                        Pause();
+                        break;
+                    case "2":
+                        AddCategory(catIds, catNames, catActive, ref catCount, ref nextCatId, catCapacity);
+                        Pause();
+                        break;
+                    case "0":
+                        back = true;
+                        Console.Clear();
+                        break;
+                    default:
+                        Console.WriteLine("Немає такого пункту. Спробуйте ще раз.");
+                        Pause();
+                        break;
+                }
+            }
         }
 
     }
