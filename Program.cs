@@ -862,8 +862,9 @@ namespace Theatre
             Console.WriteLine($"\nПозицій: {catCount}.");
         }
 
+        // Підменю довідника: перегляд, додавання, вимкнення.
         static void ManageCategories(int[] catIds, string[] catNames, bool[] catActive,
-                             ref int catCount, ref int nextCatId, int catCapacity)
+                                     ref int catCount, ref int nextCatId, int catCapacity)
         {
             bool back = false;
             while (!back)
@@ -871,6 +872,7 @@ namespace Theatre
                 Console.WriteLine("=== Довідник жанрів ===");
                 Console.WriteLine("1 — показати всі жанри");
                 Console.WriteLine("2 — додати жанр");
+                Console.WriteLine("3 — вимкнути жанр");
                 Console.WriteLine("0 — назад");
                 Console.Write("Ваш вибір: ");
                 string? choice = Console.ReadLine();
@@ -886,6 +888,10 @@ namespace Theatre
                         AddCategory(catIds, catNames, catActive, ref catCount, ref nextCatId, catCapacity);
                         Pause();
                         break;
+                    case "3":
+                        DisableCategory(catIds, catNames, catActive, catCount);
+                        Pause();
+                        break;
                     case "0":
                         back = true;
                         Console.Clear();
@@ -898,5 +904,43 @@ namespace Theatre
             }
         }
 
+        // Вимикає позицію довідника замість видалення: нові записи її вже не отримають, а старі лишаються читабельними
+        static void DisableCategory(int[] catIds, string[] catNames, bool[] catActive, int catCount)
+        {
+            if (catCount == 0)
+            {
+                Console.WriteLine("Довідник порожній.");
+                return;
+            }
+            PrintCategories(catIds, catNames, catActive, catCount);
+            Console.WriteLine();
+            int id = ReadInt("Код жанру для вимкнення", 1, 1000000);
+            int index = CategoryIndex(catIds, catCount, id);
+            if (index == -1)
+            {
+                Console.WriteLine($"Жанру з кодом {id} немає.");
+                return;
+            }
+            if (!catActive[index])
+            {
+                Console.WriteLine($"Жанр «{catNames[index]}» уже вимкнено.");
+                return;
+            }
+            catActive[index] = false; // не видаляємо
+            Console.WriteLine($"Жанр «{catNames[index]}» вимкнено. У нових записах його вибрати не можна.");
+        }
+
+        // Повертає індекс позиції довідника за кодом або -1, якщо такого коду немає
+        static int CategoryIndex(int[] catIds, int catCount, int id)
+        {
+            for (int i = 0; i < catCount; i++)
+            {
+                if (catIds[i] == id)
+                {
+                    return i;
+                }
+            }
+            return -1;
+        }
     }
 }
