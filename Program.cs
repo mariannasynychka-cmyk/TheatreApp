@@ -41,12 +41,12 @@ namespace Theatre
                 switch (choice)
                 {
                     case "1":
-                        PrintPerformances(ids, titles, genreIds, directors, dates, durations, prices, sold, count);
+                        PrintPerformances(ids, titles, genreIds, directors, dates, durations, prices, sold, count, catIds, catNames, catCount);
                         Pause(); break;
                     case "2":AddPerformance(ids, titles, genreIds, directors, dates, durations, prices, sold,
                                        ref count, ref nextId, Capacity); Pause(); break;
                     case "3":
-                        FindPerformances(ids, titles, genreIds, directors, dates, durations, prices, sold, count);
+                        FindPerformances(ids, titles, genreIds, directors, dates, durations, prices, sold, count, catIds, catNames, catCount);
                         Pause();
                         break;
                     case "4":
@@ -354,7 +354,7 @@ namespace Theatre
 
         // Виводить перші count вистав таблицею й підсумки під нею. З клавіатури нічого не читає.
         static void PrintPerformances(int[] ids, string[] titles, int[] genreIds, string[] directors,
-                                      DateTime[] dates, int[] durations, double[] prices, int[] sold, int count)
+                                      DateTime[] dates, int[] durations, double[] prices, int[] sold, int count, int[] catIds, string[] catNames, int catCount)
         {
             if (count == 0)
             {
@@ -365,7 +365,8 @@ namespace Theatre
             PrintPerformanceHeader();
             for (int i = 0; i < count; i++) // до count, а не до ids.Length
             {
-                PrintPerformanceRow(ids, titles, genreIds, directors, dates, durations, prices, sold, i);
+                string genreName = CategoryName(catIds, catNames, catCount, genreIds[i]);
+                PrintPerformanceRow(ids, titles, genreName, directors, dates, durations, prices, sold, i);
             }
             Console.WriteLine($"\nЗаписів: {count}.");
 
@@ -379,14 +380,14 @@ namespace Theatre
         // Друкує шапку таблиці вистав. Нічого не читає.
         static void PrintPerformanceHeader()
         {
-            Console.WriteLine($"{"№",4}{"Назва",-26}{"Жанр",6}  {"Режисер",-18}{"Дата й час",-18}{"Хв",5}{"Ціна",10}{"Продано",9}");
+            Console.WriteLine($"{"№",4}{"Назва",-26}{"Жанр",-12}{"Режисер",-18}{"Дата й час",-18}{"Хв",5}{"Ціна",10}{"Продано",9}");
         }
 
-        // Друкує один рядок таблиці: виставу з індексом i.
-        static void PrintPerformanceRow(int[] ids, string[] titles, int[] genreIds, string[] directors,
+        // Друкує один рядок таблиці: виставу з індексом i. Жанр приходить уже назвою, а не кодом
+        static void PrintPerformanceRow(int[] ids, string[] titles, string genreName, string[] directors,
                                         DateTime[] dates, int[] durations, double[] prices, int[] sold, int i)
         {
-            Console.WriteLine($"{ids[i],4}{titles[i],-26}{genreIds[i],6}  {directors[i],-18}{dates[i],-18:dd.MM.yyyy HH:mm}{durations[i],5}{prices[i],10:F2}{sold[i],9}");
+            Console.WriteLine($"{ids[i],4}{titles[i],-26}{Fit(genreName, 11),-12}{directors[i],-18}{dates[i],-18:dd.MM.yyyy HH:mm}{durations[i],5}{prices[i],10:F2}{sold[i],9}");
         }
 
         // Лінійний пошук за номером: повертає індекс або -1, якщо такого номера немає.
@@ -485,7 +486,7 @@ namespace Theatre
         // Пошук за частиною назви: виводить усі збіги таблицею й кількість знайденого
         // Поки що пошук чутливий до регістру
         static void SearchByTitle(int[] ids, string[] titles, int[] genreIds, string[] directors,
-                                  DateTime[] dates, int[] durations, double[] prices, int[] sold, int count)
+                                  DateTime[] dates, int[] durations, double[] prices, int[] sold, int count, int[] catIds, string[] catNames, int catCount)
         {
             string query = ReadText("Частина назви: ", 2);
             int found = 0; // накопичувач оголошено до циклу
@@ -497,7 +498,8 @@ namespace Theatre
                     {
                         PrintPerformanceHeader(); // шапка — перед першим збігом
                     }
-                    PrintPerformanceRow(ids, titles, genreIds, directors, dates, durations, prices, sold, i);
+                    string genreName = CategoryName(catIds, catNames, catCount, genreIds[i]);
+                    PrintPerformanceRow(ids, titles, genreName, directors, dates, durations, prices, sold, i);
                     found++;
                 }
             }
@@ -511,7 +513,7 @@ namespace Theatre
 
         // Пошук за діапазоном ціни квитка: від і до, з перевіркою, що від не більше за до
         static void SearchByPriceRange(int[] ids, string[] titles, int[] genreIds, string[] directors,
-                                       DateTime[] dates, int[] durations, double[] prices, int[] sold, int count)
+                                       DateTime[] dates, int[] durations, double[] prices, int[] sold, int count, int[] catIds, string[] catNames, int catCount)
         {
             double priceFrom = ReadDouble("Ціна від", 0, 10000);
             double priceTo = ReadDouble("Ціна до", 0, 10000);
@@ -529,7 +531,8 @@ namespace Theatre
                     {
                         PrintPerformanceHeader();
                     }
-                    PrintPerformanceRow(ids, titles, genreIds, directors, dates, durations, prices, sold, i);
+                    string genreName = CategoryName(catIds, catNames, catCount, genreIds[i]);
+                    PrintPerformanceRow(ids, titles, genreName, directors, dates, durations, prices, sold, i);
                     found++;
                 }
             }
@@ -543,7 +546,7 @@ namespace Theatre
 
         // Пункт меню «знайти за умовою»: питає вид пошуку й викликає потрібний метод
         static void FindPerformances(int[] ids, string[] titles, int[] genreIds, string[] directors,
-                                     DateTime[] dates, int[] durations, double[] prices, int[] sold, int count)
+                                     DateTime[] dates, int[] durations, double[] prices, int[] sold, int count, int[] catIds, string[] catNames, int catCount)
         {
             if (count == 0)
             {
@@ -555,11 +558,11 @@ namespace Theatre
             int mode = ReadInt("Вид пошуку", 1, 2);
             if (mode == 1)
             {
-                SearchByTitle(ids, titles, genreIds, directors, dates, durations, prices, sold, count);
+                SearchByTitle(ids, titles, genreIds, directors, dates, durations, prices, sold, count, catIds, catNames, catCount);
             }
             else
             {
-                SearchByPriceRange(ids, titles, genreIds, directors, dates, durations, prices, sold, count);
+                SearchByPriceRange(ids, titles, genreIds, directors, dates, durations, prices, sold, count, catIds, catNames, catCount);
             }
         }
 
@@ -941,6 +944,28 @@ namespace Theatre
                 }
             }
             return -1;
+        }
+
+        // Перекладає код жанру в назву. Для коду, якого немає в довіднику, повертає "(невідома)"
+        // замість падіння: у записі міг лишитися код неіснуючої позиції
+        static string CategoryName(int[] catIds, string[] catNames, int catCount, int id)
+        {
+            int index = CategoryIndex(catIds, catCount, id);
+            if (index == -1)
+            {
+                return "(невідома)";
+            }
+            return catNames[index];
+        }
+
+        // Скорочує текст до maxLength символів, щоб стовпець таблиці не розповзався
+        static string Fit(string text, int maxLength)
+        {
+            if (text.Length <= maxLength)
+            {
+                return text;
+            }
+            return text.Substring(0, maxLength);
         }
     }
 }
