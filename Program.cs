@@ -44,13 +44,13 @@ namespace Theatre
                         PrintPerformances(ids, titles, genreIds, directors, dates, durations, prices, sold, count, catIds, catNames, catCount);
                         Pause(); break;
                     case "2":AddPerformance(ids, titles, genreIds, directors, dates, durations, prices, sold,
-                                       ref count, ref nextId, Capacity); Pause(); break;
+                                       ref count, ref nextId, Capacity, catIds, catNames, catActive, catCount); Pause(); break;
                     case "3":
                         FindPerformances(ids, titles, genreIds, directors, dates, durations, prices, sold, count, catIds, catNames, catCount);
                         Pause();
                         break;
                     case "4":
-                        UpdatePerformance(ids, titles, genreIds, directors, dates, durations, prices, sold, count);
+                        UpdatePerformance(ids, titles, genreIds, directors, dates, durations, prices, sold, count, catIds, catNames, catActive, catCount);
                         Pause();
                         break;
                     case "5":
@@ -67,7 +67,7 @@ namespace Theatre
                         break;
                     case "10":
                         FillSampleData(ids, titles, genreIds, directors, dates, durations, prices, sold,
-                                       ref count, ref nextId, Capacity); Pause(); break;
+                                       ref count, ref nextId, Capacity, catIds, catNames, catActive, ref catCount, ref nextCatId, CatCapacity); Pause(); break;
                     case "11": ShowAbout(); Pause(); break;
                     case "12": ShowRevenueTable(); Pause(); break;
                     case "13": ShowGenreTable(); Pause(); break;
@@ -319,7 +319,7 @@ namespace Theatre
         // лічильники count і nextId — з ref, щоб зміна була видна в Main.
         static void AddPerformance(int[] ids, string[] titles, int[] genreIds, string[] directors,
                                    DateTime[] dates, int[] durations, double[] prices, int[] sold,
-                                   ref int count, ref int nextId, int capacity)
+                                   ref int count, ref int nextId, int capacity, int[] catIds, string[] catNames, bool[] catActive, int catCount)
         {
             // Перевірка на заповненість — до того, як питати поля
             if (count == capacity)
@@ -328,9 +328,15 @@ namespace Theatre
                 return;
             }
 
+            // Без жодного активного жанру додати виставу не можна
+            if (CountActive(catActive, catCount) == 0)
+            {
+                Console.WriteLine("У довіднику немає активних жанрів. Спершу додайте жанр (пункт 15).");
+                return;
+            }
+
             string title = ReadText("Назва: ", 2);
-            Console.WriteLine("Жанри: 1 — Драма, 2 — Комедія, 3 — Мюзикл, 4 — Трагедія, 5 — Казка");
-            int genreId = ReadInt("Код жанру", 1, 5);
+            int genreId = ReadCategoryId(catIds, catNames, catActive, catCount, 0); // 0 — поточного коду немає
             string director = ReadText("Режисер: ", 2);
             DateTime date = ReadDateTime("Дата й час (дд.мм.рррр гг:хх): ");
             int duration = ReadInt("Тривалість, хв", 1, 600);
@@ -406,25 +412,29 @@ namespace Theatre
         // Заповнює сховище готовими виставами без запитань, щоб не вводити їх руками.
         static void FillSampleData(int[] ids, string[] titles, int[] genreIds, string[] directors,
                                    DateTime[] dates, int[] durations, double[] prices, int[] sold,
-                                   ref int count, ref int nextId, int capacity)
+                                   ref int count, ref int nextId, int capacity, int[] catIds, string[] catNames, bool[] catActive,
+                                   ref int catCount, ref int nextCatId, int catCapacity)
         {
             string[] sampleTitles = { "Лісова пісня", "Мірандоліна", "Ніч перед Різдвом",
-                                      "Едіп-цар", "Снігова королева", "Лис Микита" };
-            int[] sampleGenres = { 1, 2, 3, 4, 5, 5 };
+                                      "Едіп-цар", "Снігова королева", "Лис Микита", "Украдене щастя", "Сорочинський ярмарок" };
+            string[] sampleGenreNames = { "Драма", "Комедія", "Мюзикл", "Трагедія",
+                                          "Казка", "Казка", "Драма", "Мюзикл" };
             string[] sampleDirectors = { "Коваль І.", "Мельник О.", "Шевчук Л.",
-                                         "Коваль І.", "Бондар Н.", "Бондар Н." };
+                                         "Коваль І.", "Бондар Н.", "Бондар Н.", "Мельник О.", "Шевчук Л." };
             DateTime[] sampleDates =
             {
-                new DateTime(2026, 12, 15, 19, 0, 0),
-                new DateTime(2026, 12, 16, 18, 30, 0),
+                new DateTime(2026, 9, 15, 19, 0, 0),
+                new DateTime(2026, 10, 16, 18, 30, 0),
                 new DateTime(2026, 12, 19, 17, 0, 0),
-                new DateTime(2026, 12, 21, 19, 0, 0),
+                new DateTime(2026, 11, 21, 19, 0, 0),
                 new DateTime(2026, 12, 26, 12, 0, 0),
-                new DateTime(2026, 12, 27, 12, 0, 0)
+                new DateTime(2027, 1, 10, 12, 0, 0),
+                new DateTime(2026, 10, 14, 19, 0, 0),
+                new DateTime(2026, 12, 5, 18, 0, 0)
             };
-            int[] sampleDurations = { 130, 120, 150, 110, 90, 75 };
-            double[] samplePrices = { 250, 200, 320, 280, 150, 120 };
-            int[] sampleSold = { 87, 110, 140, 64, 180, 95 };
+            int[] sampleDurations = { 130, 120, 150, 110, 90, 75, 120, 140 };
+            double[] samplePrices = { 250, 200, 320, 280, 150, 120, 230, 300 };
+            int[] sampleSold = { 87, 110, 140, 64, 180, 95, 75, 120 };
 
             int added = 0;
             for (int i = 0; i < sampleTitles.Length; i++)
@@ -434,9 +444,18 @@ namespace Theatre
                     Console.WriteLine("Сховище заповнене, решту не додано.");
                     break;
                 }
+
+                int genreId = FindOrAddCategory(catIds, catNames, catActive, ref catCount, ref nextCatId,
+                                               catCapacity, sampleGenreNames[i]);
+                if (genreId == -1)
+                {
+                    Console.WriteLine("Довідник заповнений, виставу не додано.");
+                    continue;
+                }
+
                 ids[count] = nextId;
                 titles[count] = sampleTitles[i];
-                genreIds[count] = sampleGenres[i];
+                genreIds[count] = genreId;
                 directors[count] = sampleDirectors[i];
                 dates[count] = sampleDates[i];
                 durations[count] = sampleDurations[i];
@@ -446,7 +465,7 @@ namespace Theatre
                 nextId++;
                 added++;
             }
-            Console.WriteLine($"Додано тестових вистав: {added}.");
+            Console.WriteLine($"Додано тестових вистав: {added}. Жанрів у довіднику: {catCount}.");
         }
 
         // Повертає загальний виторг: сума «ціна × продано» по перших count виставах.
@@ -667,7 +686,7 @@ namespace Theatre
         // Зміна вистави за номером. Показує поточні значення в підказках, порожній Enter
         // лишає поле без змін. Номер вистави не редагується
         static void UpdatePerformance(int[] ids, string[] titles, int[] genreIds, string[] directors,
-                                      DateTime[] dates, int[] durations, double[] prices, int[] sold, int count)
+                                      DateTime[] dates, int[] durations, double[] prices, int[] sold, int count, int[] catIds, string[] catNames, bool[] catActive, int catCount)
         {
             if (count == 0)
             {
@@ -685,7 +704,7 @@ namespace Theatre
             Console.WriteLine($"Зміна вистави №{id}. Порожній Enter лишає поле без змін.");
             // Спершу збираємо нові значення в локальні змінні й лише потім пишемо в масиви
             string title = ReadTextKeep("Назва", titles[index], 2);
-            int genreId = ReadIntKeep("Код жанру", genreIds[index], 1, 5);
+            int genreId = ReadCategoryId(catIds, catNames, catActive, catCount, genreIds[index]);
             string director = ReadTextKeep("Режисер", directors[index], 2);
             DateTime date = ReadDateTimeKeep("Дата й час", dates[index]);
             int duration = ReadIntKeep("Тривалість, хв", durations[index], 1, 600);
@@ -966,6 +985,96 @@ namespace Theatre
                 return text;
             }
             return text.Substring(0, maxLength);
+        }
+
+        // Скільки в довіднику активних (не вимкнених) позицій.
+        static int CountActive(bool[] catActive, int catCount)
+        {
+            int active = 0;
+            for (int i = 0; i < catCount; i++)
+            {
+                if (catActive[i])
+                {
+                    active++;
+                }
+            }
+            return active;
+        }
+
+        // Показує перелік активних жанрів і читає код із перевіркою: така позиція існує й не вимкнена.
+        // currentId > 0 — зміна запису: порожній Enter лишає поточний код. 0 — поточного немає.
+        static int ReadCategoryId(int[] catIds, string[] catNames, bool[] catActive, int catCount,
+                                  int currentId)
+        {
+            Console.WriteLine("Жанри:");
+            for (int i = 0; i < catCount; i++)
+            {
+                if (catActive[i])
+                {
+                    Console.WriteLine($"  {catIds[i]} — {catNames[i]}");
+                }
+            }
+
+            while (true)
+            {
+                if (currentId > 0)
+                {
+                    string currentName = CategoryName(catIds, catNames, catCount, currentId);
+                    Console.Write($"Код жанру [{currentId} — {currentName}]: ");
+                }
+                else
+                {
+                    Console.Write("Код жанру: ");
+                }
+                string? input = Console.ReadLine();
+                string text = input == null ? "" : input.Trim();
+
+                if (text.Length == 0 && currentId > 0)
+                {
+                    return currentId; // порожній Enter — поле без змін
+                }
+                if (!int.TryParse(text, out int id))
+                {
+                    Console.WriteLine("Помилка: це не ціле число. Спробуйте ще раз.");
+                    continue;
+                }
+                int index = CategoryIndex(catIds, catCount, id);
+                if (index == -1)
+                {
+                    Console.WriteLine("Помилка: такого коду немає в довіднику. Спробуйте ще раз.");
+                    continue;
+                }
+                if (!catActive[index])
+                {
+                    Console.WriteLine("Помилка: цей жанр вимкнено. Спробуйте ще раз.");
+                    continue;
+                }
+                return id;
+            }
+        }
+
+        // Додає жанр за готовою назвою без запитань. Повертає код жанру;
+        // якщо такий уже є, то його код; якщо довідник заповнений, повертає -1.
+        static int FindOrAddCategory(int[] catIds, string[] catNames, bool[] catActive,
+                                     ref int catCount, ref int nextCatId, int catCapacity, string name)
+        {
+            for (int i = 0; i < catCount; i++)
+            {
+                if (catNames[i].ToLower() == name.ToLower())
+                {
+                    return catIds[i];
+                }
+            }
+            if (catCount == catCapacity)
+            {
+                return -1;
+            }
+            catIds[catCount] = nextCatId;
+            catNames[catCount] = name;
+            catActive[catCount] = true;
+            catCount++;
+            nextCatId++;
+            return catIds[catCount - 1];
         }
     }
 }
