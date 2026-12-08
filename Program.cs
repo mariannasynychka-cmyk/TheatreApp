@@ -58,7 +58,9 @@ namespace Theatre
                                           ref count);
                         Pause();
                         break;
-                    case "6":
+                    case "6": ShowPivot(genreIds, dates, prices, sold, count, catIds, catNames, catCount); 
+                        Pause();
+                        break;
                     case "7":
                     case "8":
                     case "9":
@@ -1075,6 +1077,80 @@ namespace Theatre
             catCount++;
             nextCatId++;
             return catIds[catCount - 1];
+        }
+
+        // Будує зведену таблицю: рядки — позиції довідника, стовпці — місяці (12).
+        // sumRevenue = false — у комірках кількість вистав, true — сума виторгу.
+        // Нічого не виводить: тільки рахує й повертає сітку.
+        static double[,] BuildGrid(int[] genreIds, DateTime[] dates, double[] prices, int[] sold, int count,
+                                   int[] catIds, int catCount, bool sumRevenue)
+        {
+            double[,] grid = new double[catCount, 12]; // новий масив уже заповнений нулями
+
+            for (int k = 0; k < count; k++)
+            {
+                int row = CategoryIndex(catIds, catCount, genreIds[k]); // позиція жанру в довіднику
+                int col = dates[k].Month - 1;                           // місяць 1..12 -> індекс 0..11
+
+                if (row >= 0) // код неіснуючого жанру в таблицю не потрапляє
+                {
+                    if (sumRevenue)
+                    {
+                        grid[row, col] += CalculateRevenue(prices[k], sold[k]);
+                    }
+                    else
+                    {
+                        grid[row, col] += 1;
+                    }
+                }
+            }
+            return grid;
+        }
+
+        // Виводить зведену таблицю: рядки — жанри, стовпці — місяці.
+        static void PrintGrid(double[,] grid, string[] catNames)
+        {
+            string[] months = { "Січ", "Лют", "Бер", "Кві", "Тра", "Чер",
+                                "Лип", "Сер", "Вер", "Жов", "Лис", "Гру" };
+            int rows = grid.GetLength(0); // а не grid.Length: це кількість усіх комірок
+            int cols = grid.GetLength(1);
+
+            Console.Write($"{"Жанр",-12}");
+            for (int j = 0; j < cols; j++)
+            {
+                Console.Write($"{months[j],7}");
+            }
+            Console.WriteLine();
+
+            for (int i = 0; i < rows; i++)
+            {
+                Console.Write($"{Fit(catNames[i], 11),-12}");
+                for (int j = 0; j < cols; j++)
+                {
+                    Console.Write($"{grid[i, j],7:F0}"); // Write, а не WriteLine
+                }
+                Console.WriteLine(); // перехід на новий рядок — після внутрішнього циклу
+            }
+        }
+
+        // Пункт меню «зведена таблиця»: поки що лише кількість вистав.
+        static void ShowPivot(int[] genreIds, DateTime[] dates, double[] prices, int[] sold, int count,
+                              int[] catIds, string[] catNames, int catCount)
+        {
+            if (catCount == 0)
+            {
+                Console.WriteLine("Довідник порожній, зведену таблицю побудувати не можна.");
+                return;
+            }
+            if (count == 0)
+            {
+                Console.WriteLine("Записів поки немає, зведену таблицю побудувати не можна.");
+                return;
+            }
+
+            double[,] grid = BuildGrid(genreIds, dates, prices, sold, count, catIds, catCount, false);
+            Console.WriteLine("Кількість вистав за жанрами й місяцями");
+            PrintGrid(grid, catNames);
         }
     }
 }
