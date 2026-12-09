@@ -1107,7 +1107,8 @@ namespace Theatre
             return grid;
         }
 
-        // Виводить зведену таблицю: рядки — жанри, стовпці — місяці.
+        // Виводить зведену таблицю з підсумками: стовпець «Разом» праворуч, рядок знизу і загальний
+        // підсумок у куті. Наприкінці — перевірка: сума підсумків рядків має дорівнювати сумі стовпців
         static void PrintGrid(double[,] grid, string[] catNames)
         {
             string[] months = { "Січ", "Лют", "Бер", "Кві", "Тра", "Чер",
@@ -1115,25 +1116,49 @@ namespace Theatre
             int rows = grid.GetLength(0); // а не grid.Length: це кількість усіх комірок
             int cols = grid.GetLength(1);
 
+            // Заголовок таблиці друкується один раз зверху
             Console.Write($"{"Жанр",-12}");
             for (int j = 0; j < cols; j++)
             {
                 Console.Write($"{months[j],7}");
             }
-            Console.WriteLine();
+            Console.WriteLine($"{"Разом",9}");
+
+            double[] colTotals = new double[cols]; // підсумки по стовпцях (через усю таблицю)
+            double grandTotal = 0;                 // загальний підсумок (сума підсумків рядків)
 
             for (int i = 0; i < rows; i++)
             {
+                double rowTotal = 0; // свій для кожного рядка, тому оголошений тут
                 Console.Write($"{Fit(catNames[i], 11),-12}");
+
                 for (int j = 0; j < cols; j++)
                 {
                     Console.Write($"{grid[i, j],7:F0}"); // Write, а не WriteLine
+                    rowTotal += grid[i, j];
+                    colTotals[j] += grid[i, j];
                 }
-                Console.WriteLine(); // перехід на новий рядок — після внутрішнього циклу
+                Console.WriteLine($"{rowTotal,9:F0}"); // сума рядка і перехід на новий рядок
+                grandTotal += rowTotal;
             }
+
+            // Рядок підсумків під таблицею
+            Console.Write($"{"Разом",-12}");
+            double colsSum = 0;
+            for (int j = 0; j < cols; j++)
+            {
+                Console.Write($"{colTotals[j],7:F0}");
+                colsSum += colTotals[j];
+            }
+            Console.WriteLine($"{grandTotal,9:F0}");
+
+            // Перевірка правильності: обидві суми рахують те саме іншим шляхом
+            string verdict = Math.Abs(grandTotal - colsSum) < 0.005 ? "збігається" : "НЕ збігається";
+            Console.WriteLine($"\nПеревірка: сума підсумків рядків = {grandTotal:F0}, " +
+                              $"сума підсумків стовпців = {colsSum:F0} — {verdict}.");
         }
 
-        // Пункт меню «зведена таблиця»: поки що лише кількість вистав.
+        // Пункт меню «зведена таблиця»: питає режим (кількість або виторг) і викликає один метод побудови.
         static void ShowPivot(int[] genreIds, DateTime[] dates, double[] prices, int[] sold, int count,
                               int[] catIds, string[] catNames, int catCount)
         {
@@ -1148,8 +1173,19 @@ namespace Theatre
                 return;
             }
 
-            double[,] grid = BuildGrid(genreIds, dates, prices, sold, count, catIds, catCount, false);
-            Console.WriteLine("Кількість вистав за жанрами й місяцями");
+            Console.WriteLine("1 — кількість вистав");
+            Console.WriteLine("2 — сума виторгу, грн");
+            int mode = ReadInt("Режим таблиці", 1, 2);
+            bool sumRevenue = mode == 2;
+
+            double[,] grid = BuildGrid(genreIds, dates, prices, sold, count, catIds, catCount, sumRevenue);
+            Console.WriteLine();
+            string title = "Кількість вистав за жанрами й місяцями";
+            if (sumRevenue)
+            {
+                title = "Виторг за жанрами й місяцями, грн";
+            }
+            Console.WriteLine(title);
             PrintGrid(grid, catNames);
         }
     }
