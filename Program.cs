@@ -287,8 +287,7 @@ namespace Theatre
             while (true)
             {
                 Console.Write(prompt);
-                string? input = Console.ReadLine();
-                string text = input == null ? "" : input.Trim();
+                string text = Normalize(Console.ReadLine());
 
                 if (text.Length < minLength)
                 {
@@ -593,8 +592,7 @@ namespace Theatre
             while (true)
             {
                 Console.Write($"{prompt} [{current}]: ");
-                string? input = Console.ReadLine();
-                string text = input == null ? "" : input.Trim();
+                string text = Normalize(Console.ReadLine());
 
                 if (text.Length == 0)
                 {
@@ -1187,6 +1185,23 @@ namespace Theatre
             }
             Console.WriteLine(title);
             PrintGrid(grid, catNames);
+        }
+
+        // Нормалізує введення: прибирає пробіли по краях і стискає повторювані пробіли всередині
+        // Рядки незмінні, тому результат треба присвоювати: Trim() сам нічого не змінює
+        static string Normalize(string? input)
+        {
+            if (input == null)
+            {
+                return "";
+            }
+
+            string result = input.Trim();
+            while (result.Contains("  ")) // кілька проходів: «а   б» -> «а  б» -> «а б»
+            {
+                result = result.Replace("  ", " ");
+            }
+            return result;
         }
     }
 }
