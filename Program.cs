@@ -8,6 +8,7 @@ namespace Theatre
         static void Main(string[] args)
         {
             Console.OutputEncoding = Encoding.UTF8;
+            Console.InputEncoding = Encoding.UTF8;
             bool running = true; // єдиний спосіб вийти з циклу меню
 
             // Сховище вистав: паралельні масиви, по одному на кожне поле запису.
@@ -508,11 +509,18 @@ namespace Theatre
         static void SearchByTitle(int[] ids, string[] titles, int[] genreIds, string[] directors,
                                   DateTime[] dates, int[] durations, double[] prices, int[] sold, int count, int[] catIds, string[] catNames, int catCount)
         {
-            string query = ReadText("Частина назви: ", 2);
+            Console.Write("Частина назви: ");
+            string query = Normalize(Console.ReadLine());
+            if (query.Length == 0)
+            {
+                Console.WriteLine("Нічого шукати.");
+                return;
+            }
+
             int found = 0; // накопичувач оголошено до циклу
             for (int i = 0; i < count; i++)
             {
-                if (titles[i].Contains(query))
+                if (titles[i].IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0)
                 {
                     if (found == 0)
                     {
