@@ -282,23 +282,6 @@ namespace Theatre
             PrintRevenueTable(from, to, step);
         }
 
-        // Читає текст не коротший за minLength символів (після Trim). Питає знову, доки ввід не стане прийнятним.
-        static string ReadText(string prompt, int minLength)
-        {
-            while (true)
-            {
-                Console.Write(prompt);
-                string text = Normalize(Console.ReadLine());
-
-                if (text.Length < minLength)
-                {
-                    Console.WriteLine($"Помилка: текст має містити не менше {minLength} символів. Спробуйте ще раз.");
-                    continue;
-                }
-                return text;
-            }
-        }
-
         // Читає дату й час у форматі дд.мм.рррр гг:хх. Питає знову, доки ввід не стане прийнятним.
         static DateTime ReadDateTime(string prompt)
         {
@@ -337,9 +320,9 @@ namespace Theatre
                 return;
             }
 
-            string title = ReadText("Назва: ", 2);
+            string title = ReadName("Назва: ", 60);
             int genreId = ReadCategoryId(catIds, catNames, catActive, catCount, 0); // 0 — поточного коду немає
-            string director = ReadText("Режисер: ", 2);
+            string director = ReadName("Режисер: ", 30);
             DateTime date = ReadDateTime("Дата й час (дд.мм.рррр гг:хх): ");
             int duration = ReadInt("Тривалість, хв", 1, 600);
             double price = ReadDouble("Ціна квитка", 0, 10000);
@@ -596,27 +579,6 @@ namespace Theatre
             }
         }
 
-        // Читає текст; порожній Enter лишає поточне значення, інакше перевіряє довжину.
-        static string ReadTextKeep(string prompt, string current, int minLength)
-        {
-            while (true)
-            {
-                Console.Write($"{prompt} [{current}]: ");
-                string text = Normalize(Console.ReadLine());
-
-                if (text.Length == 0)
-                {
-                    return current; // порожній Enter — поле без змін
-                }
-                if (text.Length < minLength)
-                {
-                    Console.WriteLine($"Помилка: текст має містити не менше {minLength} символів. Спробуйте ще раз.");
-                    continue;
-                }
-                return text;
-            }
-        }
-
         // Читає ціле число; порожній Enter лишає поточне значення.
         static int ReadIntKeep(string prompt, int current, int min, int max)
         {
@@ -713,9 +675,9 @@ namespace Theatre
 
             Console.WriteLine($"Зміна вистави №{id}. Порожній Enter лишає поле без змін.");
             // Спершу збираємо нові значення в локальні змінні й лише потім пишемо в масиви
-            string title = ReadTextKeep("Назва", titles[index], 2);
+            string title = ReadNameKeep("Назва", titles[index], 60);
             int genreId = ReadCategoryId(catIds, catNames, catActive, catCount, genreIds[index]);
-            string director = ReadTextKeep("Режисер", directors[index], 2);
+            string director = ReadNameKeep("Режисер", directors[index], 30);
             DateTime date = ReadDateTimeKeep("Дата й час", dates[index]);
             int duration = ReadIntKeep("Тривалість, хв", durations[index], 1, 600);
             double price = ReadDoubleKeep("Ціна квитка", prices[index], 0, 10000);
@@ -858,7 +820,7 @@ namespace Theatre
                 return;
             }
 
-            string name = ReadText("Назва жанру: ", 2);
+            string name = ReadName("Назва жанру: ", 20);
 
             for (int i = 0; i < catCount; i++)
             {
@@ -1213,6 +1175,87 @@ namespace Theatre
                 result = result.Replace("  ", " ");
             }
             return result;
+        }
+
+        // Чи схоже значення на назву або прізвище: літери, пробіли, дефіси, апострофи й крапка
+        // (для ініціалів, як у «Коваль І.»), щонайменше дві літери. Цифри й службові символи не проходять.
+        static bool LooksLikeName(string value)
+        {
+            int letters = 0;
+            for (int i = 0; i < value.Length; i++)
+            {
+                char c = value[i]; // value[i] — це char, порівнюємо з одинарними лапками
+                if (char.IsLetter(c))
+                {
+                    letters++;
+                }
+                else if (c != ' ' && c != '-' && c != '\'' && c != '’' && c != 'ʼ' && c != '.')
+                {
+                    return false;
+                }
+            }
+            return letters >= 2;
+        }
+
+        // Перевіряє назву чи прізвище за змістом і довжиною. Повертає текст помилки
+        // або порожній рядок, якщо значення прийнятне. Нічого не друкує.
+        static string CheckName(string value, int maxLength)
+        {
+            if (value.Length == 0)
+            {
+                return "значення не може бути порожнім.";
+            }
+            if (!LooksLikeName(value))
+            {
+                return "дозволені літери, пробіли, дефіси, апострофи й крапка (для ініціалів), " +
+                       "щонайменше дві літери.";
+            }
+            if (value.Length > maxLength)
+            {
+                return $"не більше {maxLength} символів.";
+            }
+            return "";
+        }
+
+        // Читає назву чи прізвище: нормалізує, перевіряє за змістом і питає знову, доки ввід не стане прийнятним.
+        static string ReadName(string prompt, int maxLength)
+        {
+            while (true)
+            {
+                Console.Write(prompt);
+                string value = Normalize(Console.ReadLine());
+
+                string error = CheckName(value, maxLength);
+                if (error.Length > 0)
+                {
+                    Console.WriteLine($"Помилка: {error} Спробуйте ще раз.");
+                    continue;
+                }
+                return value;
+            }
+        }
+
+        // Читає назву чи прізвище при зміні запису: порожній Enter лишає поточне значення,
+        // інакше значення нормалізується й перевіряється так само, як у ReadName.
+        static string ReadNameKeep(string prompt, string current, int maxLength)
+        {
+            while (true)
+            {
+                Console.Write($"{prompt} [{current}]: ");
+                string value = Normalize(Console.ReadLine());
+
+                if (value.Length == 0)
+                {
+                    return current; // порожній Enter — поле без змін
+                }
+                string error = CheckName(value, maxLength);
+                if (error.Length > 0)
+                {
+                    Console.WriteLine($"Помилка: {error} Спробуйте ще раз.");
+                    continue;
+                }
+                return value;
+            }
         }
     }
 }
