@@ -395,7 +395,9 @@ namespace Theatre
         static void PrintPerformanceRow(int[] ids, string[] titles, string genreName, string[] directors,
                                         DateTime[] dates, int[] durations, double[] prices, int[] sold, int i)
         {
-            Console.WriteLine($"{ids[i],4}{titles[i],-26}{Fit(genreName, 11),-12}{directors[i],-18}{dates[i],-18:dd.MM.yyyy HH:mm}{durations[i],5}{prices[i],10:F2}{sold[i],9}");
+            string line = $"{ids[i],4}{Fit(titles[i], 25)} {Fit(genreName, 11)} {Fit(directors[i], 17)} " +
+                          $"{dates[i],-18:dd.MM.yyyy HH:mm}{durations[i],5}{prices[i],10:F2}{sold[i],9}";
+            Console.WriteLine(line);
         }
 
         // Лінійний пошук за номером: повертає індекс або -1, якщо такого номера немає.
@@ -887,7 +889,7 @@ namespace Theatre
             for (int i = 0; i < catCount; i++)
             {
                 string state = catActive[i] ? "активний" : "вимкнений";
-                Console.WriteLine($"{catIds[i],4}  {catNames[i],-16}{state,-10}");
+                Console.WriteLine($"{catIds[i],4}  {Fit(catNames[i], 15)} {state,-10}");
             }
             Console.WriteLine($"\nПозицій: {catCount}.");
         }
@@ -985,14 +987,15 @@ namespace Theatre
             return catNames[index];
         }
 
-        // Скорочує текст до maxLength символів, щоб стовпець таблиці не розповзався
-        static string Fit(string text, int maxLength)
+                // Обрізає задовге значення з «…» і доповнює закоротке пробілами: завжди рівно width символів,
+        // тож стовпці таблиці не розсуваються. «…» займає одну позицію, тому беремо width - 1 символів.
+        static string Fit(string value, int width)
         {
-            if (text.Length <= maxLength)
+            if (value.Length <= width) // Substring довшої довжини кинув би виняток
             {
-                return text;
+                return value.PadRight(width);
             }
-            return text.Substring(0, maxLength);
+            return value.Substring(0, width - 1) + "…";
         }
 
         // Скільки в довіднику активних (не вимкнених) позицій.
@@ -1136,7 +1139,7 @@ namespace Theatre
             for (int i = 0; i < rows; i++)
             {
                 double rowTotal = 0; // свій для кожного рядка, тому оголошений тут
-                Console.Write($"{Fit(catNames[i], 11),-12}");
+                Console.Write(Fit(catNames[i], 11) + " ");
 
                 for (int j = 0; j < cols; j++)
                 {
