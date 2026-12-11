@@ -353,11 +353,11 @@ namespace Theatre
                 return;
             }
 
-            PrintPerformanceHeader();
+            PrintPerformanceHeader(false);
             for (int i = 0; i < count; i++) // до count, а не до ids.Length
             {
                 string genreName = CategoryName(catIds, catNames, catCount, genreIds[i]);
-                PrintPerformanceRow(ids, titles, genreName, directors, dates, durations, prices, sold, i);
+                PrintPerformanceRow(ids, titles, genreName, directors, dates, durations, prices, sold, i, "");
             }
             Console.WriteLine($"\nЗаписів: {count}.");
 
@@ -368,18 +368,31 @@ namespace Theatre
             Console.WriteLine($"Найкасовіша вистава: {titles[top]} ({CalculateRevenue(prices[top], sold[top]):F2})");
         }
 
-        // Друкує шапку таблиці вистав. Нічого не читає.
-        static void PrintPerformanceHeader()
+        // Друкує шапку таблиці вистав. withMatch — додати стовпець «Збіг у» (для багатопольового пошуку)
+        static void PrintPerformanceHeader(bool withMatch)
         {
-            Console.WriteLine($"{"№",4}{"Назва",-26}{"Жанр",-12}{"Режисер",-18}{"Дата й час",-18}{"Хв",5}{"Ціна",10}{"Продано",9}");
+            string line = $"{"№",4}{"Назва",-26}{"Жанр",-12}{"Режисер",-18}" +
+                         $"{"Дата й час",-18}{"Хв",5}{"Ціна",10}{"Продано",9}";
+
+            if (withMatch)
+            {
+                line += "  Збіг у";
+            }
+            Console.WriteLine(line);
         }
 
-        // Друкує один рядок таблиці: виставу з індексом i. Жанр приходить уже назвою, а не кодом
+        // Друкує один рядок таблиці: виставу з індексом i. Текстові значення обрізає Fit, щоб стовпці трималися за будь-яких даних.
+        // match — у яких полях знайдено запит (порожньо, якщо не пошук)
         static void PrintPerformanceRow(int[] ids, string[] titles, string genreName, string[] directors,
-                                        DateTime[] dates, int[] durations, double[] prices, int[] sold, int i)
+                                        DateTime[] dates, int[] durations, double[] prices, int[] sold, int i, string match)
         {
             string line = $"{ids[i],4}{Fit(titles[i], 25)} {Fit(genreName, 11)} {Fit(directors[i], 17)} " +
                           $"{dates[i],-18:dd.MM.yyyy HH:mm}{durations[i],5}{prices[i],10:F2}{sold[i],9}";
+
+            if (match.Length > 0)
+            {
+                line += "  " + match;
+            }
             Console.WriteLine(line);
         }
 
@@ -489,41 +502,6 @@ namespace Theatre
             return best;
         }
 
-        // Пошук за частиною назви: виводить усі збіги таблицею й кількість знайденого
-        // Поки що пошук чутливий до регістру
-        static void SearchByTitle(int[] ids, string[] titles, int[] genreIds, string[] directors,
-                                  DateTime[] dates, int[] durations, double[] prices, int[] sold, int count, int[] catIds, string[] catNames, int catCount)
-        {
-            Console.Write("Частина назви: ");
-            string query = Normalize(Console.ReadLine());
-            if (query.Length == 0)
-            {
-                Console.WriteLine("Нічого шукати.");
-                return;
-            }
-
-            int found = 0; // накопичувач оголошено до циклу
-            for (int i = 0; i < count; i++)
-            {
-                if (titles[i].IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0)
-                {
-                    if (found == 0)
-                    {
-                        PrintPerformanceHeader(); // шапка — перед першим збігом
-                    }
-                    string genreName = CategoryName(catIds, catNames, catCount, genreIds[i]);
-                    PrintPerformanceRow(ids, titles, genreName, directors, dates, durations, prices, sold, i);
-                    found++;
-                }
-            }
-            if (found == 0)
-            {
-                Console.WriteLine($"За запитом «{query}» нічого не знайдено.");
-                return;
-            }
-            Console.WriteLine($"\nЗнайдено: {found}.");
-        }
-
         // Пошук за діапазоном ціни квитка: від і до, з перевіркою, що від не більше за до
         static void SearchByPriceRange(int[] ids, string[] titles, int[] genreIds, string[] directors,
                                        DateTime[] dates, int[] durations, double[] prices, int[] sold, int count, int[] catIds, string[] catNames, int catCount)
@@ -542,10 +520,10 @@ namespace Theatre
                 {
                     if (found == 0)
                     {
-                        PrintPerformanceHeader();
+                        PrintPerformanceHeader(false);
                     }
                     string genreName = CategoryName(catIds, catNames, catCount, genreIds[i]);
-                    PrintPerformanceRow(ids, titles, genreName, directors, dates, durations, prices, sold, i);
+                    PrintPerformanceRow(ids, titles, genreName, directors, dates, durations, prices, sold, i, "");
                     found++;
                 }
             }
@@ -566,12 +544,12 @@ namespace Theatre
                 Console.WriteLine("Сховище порожнє.");
                 return;
             }
-            Console.WriteLine("1 — за частиною назви");
+            Console.WriteLine("1 — за текстом (назва, режисер, жанр)");
             Console.WriteLine("2 — за діапазоном ціни квитка");
             int mode = ReadInt("Вид пошуку", 1, 2);
             if (mode == 1)
             {
-                SearchByTitle(ids, titles, genreIds, directors, dates, durations, prices, sold, count, catIds, catNames, catCount);
+                SearchByText(ids, titles, genreIds, directors, dates, durations, prices, sold, count, catIds, catNames, catCount);
             }
             else
             {
@@ -1256,6 +1234,84 @@ namespace Theatre
                 }
                 return value;
             }
+        }
+
+        // Чи містить значення запит: або будь-де в значенні, або тільки з початку (fromStart).
+        // Регістр не враховується: IndexOf/StartsWith з OrdinalIgnoreCase не створюють нових рядків.
+        static bool ContainsText(string value, string query, bool fromStart)
+        {
+            if (fromStart)
+            {
+                return value.StartsWith(query, StringComparison.OrdinalIgnoreCase);
+            }
+            return value.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        // Додає назву поля до переліку збігів через кому: «назва, режисер».
+        static string JoinMatch(string list, string field)
+        {
+            if (list.Length == 0)
+            {
+                return field;
+            }
+            return list + ", " + field;
+        }
+
+        // Пошук за одним запитом одразу в усіх текстових полях запису (назва, режисер, жанр).
+        // Запит нормалізується так само, як збережені значення. Поруч із результатом — поле збігу.
+        static void SearchByText(int[] ids, string[] titles, int[] genreIds, string[] directors,
+                                 DateTime[] dates, int[] durations, double[] prices, int[] sold, int count,
+                                 int[] catIds, string[] catNames, int catCount)
+        {
+            Console.Write("Запит: ");
+            string query = Normalize(Console.ReadLine());
+            if (query.Length == 0)
+            {
+                Console.WriteLine("Нічого шукати.");
+                return;
+            }
+
+            Console.WriteLine("1 — шукати будь-де в значенні");
+            Console.WriteLine("2 — шукати тільки з початку значення");
+            int mode = ReadInt("Режим пошуку", 1, 2);
+            bool fromStart = mode == 2;
+
+            int found = 0; // накопичувач оголошено до циклу
+            for (int i = 0; i < count; i++)
+            {
+                string genreName = CategoryName(catIds, catNames, catCount, genreIds[i]);
+
+                string match = ""; // у яких полях знайшлося
+                if (ContainsText(titles[i], query, fromStart))
+                {
+                    match = JoinMatch(match, "назва");
+                }
+                if (ContainsText(directors[i], query, fromStart))
+                {
+                    match = JoinMatch(match, "режисер");
+                }
+                if (ContainsText(genreName, query, fromStart))
+                {
+                    match = JoinMatch(match, "жанр");
+                }
+
+                if (match.Length > 0)
+                {
+                    if (found == 0)
+                    {
+                        PrintPerformanceHeader(true); // шапка — перед першим збігом
+                    }
+                    PrintPerformanceRow(ids, titles, genreName, directors, dates, durations, prices, sold, i, match);
+                    found++;
+                }
+            }
+
+            if (found == 0)
+            {
+                Console.WriteLine($"За запитом «{query}» нічого не знайдено.");
+                return;
+            }
+            Console.WriteLine($"\nЗнайдено: {found}.");
         }
     }
 }
