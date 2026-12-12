@@ -78,6 +78,11 @@ namespace Theatre
                     case "15":
                         ManageCategories(catIds, catNames, catActive, ref catCount, ref nextCatId, CatCapacity);
                         break;
+                    case "16":
+                        Console.Write("Введіть рядок: ");
+                        ShowCharCodes(Console.ReadLine() ?? "");
+                        Pause();
+                        break;
                     case "0":
                         running = false; // а не break: break завершив би лише case
                         Console.WriteLine("До побачення.");
@@ -108,6 +113,7 @@ namespace Theatre
             Console.WriteLine("13 — кількість вистав за жанрами і днями тижня");
             Console.WriteLine("14 — підсумки");
             Console.WriteLine("15 — довідник жанрів");
+            Console.WriteLine("16 — дослід: коди символів");
             Console.WriteLine("0 — вихід");
             Console.Write("Ваш вибір: ");
         }
@@ -927,7 +933,7 @@ namespace Theatre
             return catNames[index];
         }
 
-                // Обрізає задовге значення з «…» і доповнює закоротке пробілами: завжди рівно width символів,
+               // Обрізає задовге значення з «…» і доповнює закоротке пробілами: завжди рівно width символів,
         // тож стовпці таблиці не розсуваються. «…» займає одну позицію, тому беремо width - 1 символів.
         static string Fit(string value, int width)
         {
@@ -1312,6 +1318,48 @@ namespace Theatre
                 return;
             }
             Console.WriteLine($"\nЗнайдено: {found}.");
+        }
+
+        // Дослід: для рядка виводить таблицю «символ — код — байтів у UTF-8» і підсумок
+        // Емодзі в рядку — це дві одиниці char, тому беремо їх разом.
+        static void ShowCharCodes(string text)
+        {
+            if (text.Length == 0)
+            {
+                Console.WriteLine("Рядок порожній.");
+                return;
+            }
+
+            Console.WriteLine($"{"Символ",-10}{"Код",10}{"Байтів UTF-8",14}");
+            int symbols = 0;
+            int bytes = 0;
+            int i = 0;
+            while (i < text.Length)
+            {
+                string symbol;
+                int code;
+                if (char.IsHighSurrogate(text[i]) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]))
+                {
+                    symbol = text.Substring(i, 2);                 // емодзі: два char поспіль
+                    code = char.ConvertToUtf32(text[i], text[i + 1]);
+                    i += 2;
+                }
+                else
+                {
+                    symbol = text[i].ToString();
+                    code = text[i];                                 // char — це число
+                    i++;
+                }
+
+                int size = Encoding.UTF8.GetByteCount(symbol);      // скільки байтів займе цей символ
+                string shown = symbol == " " ? "(пробіл)" : symbol;
+                Console.WriteLine($"{shown,-10}{code,10}{size,14}");
+                symbols++;
+                bytes += size;
+            }
+
+            Console.WriteLine($"\nСимволів: {symbols}, байтів UTF-8: {bytes}.");
+            Console.WriteLine($"Length = {text.Length}, GetByteCount = {Encoding.UTF8.GetByteCount(text)}.");
         }
     }
 }
