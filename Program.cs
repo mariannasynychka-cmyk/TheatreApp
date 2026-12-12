@@ -43,6 +43,7 @@ namespace Theatre
             bool[] userActive = new bool[UserCapacity];    // чи активний (неактивний не може увійти)
             int userCount = 0;                             // скільки користувачів
             int nextUserId = 1;                            // наступний код користувача
+            int currentUser = -1;                          // індекс того, хто увійшов; -1 — ніхто
 
             // Порожнє сховище користувачів: без першого адміністратора увійти було б неможливо
             if (CreateFirstAdmin(userIds, logins, hashes, fullNames, roles, userActive,
@@ -53,6 +54,19 @@ namespace Theatre
 
             while (running)
             {
+                // До входу жодна дія меню не доступна: спершу екран входу
+                if (currentUser == -1)
+                {
+                    currentUser = StartScreen(userIds, logins, hashes, fullNames, roles, userActive,
+                                              ref userCount, ref nextUserId, UserCapacity, out bool quit);
+                    if (quit)
+                    {
+                        running = false;
+                        Console.WriteLine("До побачення.");
+                    }
+                    continue;
+                }
+
                 ShowMenu();
                 string? choice = Console.ReadLine(); // string, щоб Enter чи літера не валили програму
                 Console.WriteLine();
@@ -1416,5 +1430,189 @@ namespace Theatre
             Console.WriteLine("Змініть пароль після входу.");
             return true;
         }
+
+        // Читає пароль, не показуючи його: на екрані лише зірочки. Backspace стирає символ.
+        static string ReadPassword(string prompt)
+        {
+            Console.Write(prompt);
+            string password = "";
+
+            while (true)
+            {
+                ConsoleKeyInfo key = Console.ReadKey(true); // true — не показувати клавішу
+
+                if (key.Key == ConsoleKey.Enter)
+                {
+                    Console.WriteLine();
+                    return password;
+                }
+
+                if (key.Key == ConsoleKey.Backspace)
+                {
+                    if (password.Length > 0)
+                    {
+                        password = password.Substring(0, password.Length - 1);
+                        Console.Write("\b \b"); // крок назад, пробіл поверх зірочки, ще крок назад
+                    }
+                    continue;
+                }
+
+                if (char.IsControl(key.KeyChar))
+                {
+                    continue; // Tab, Esc та інші службові клавіші не додаємо в пароль
+                }
+
+                password += key.KeyChar;
+                Console.Write("*");
+            }
+        }
+
+        // Перевіряє логін: від 3 до 20 символів, лише літери, цифри й підкреслення, без пробілів.
+        // Повертає текст помилки або порожній рядок, якщо все гаразд.
+        static string CheckLogin(string login)
+        {
+            if (login.Length < 3 || login.Length > 20)
+            {
+                return "логін має містити від 3 до 20 символів.";
+            }
+            for (int i = 0; i < login.Length; i++)
+            {
+                if (!(char.IsLetterOrDigit(login[i]) || login[i] == '_'))
+                {
+                    return "дозволені літери, цифри й підкреслення, без пробілів.";
+                }
+            }
+            return "";
+        }
+
+        // Читає логін із перевіркою. Питає знову, доки ввід не стане прийнятним.
+        static string ReadLogin(string prompt)
+        {
+            while (true)
+            {
+                Console.Write(prompt);
+                string login = Normalize(Console.ReadLine());
+
+                string error = CheckLogin(login);
+                if (error.Length > 0)
+                {
+                    Console.WriteLine($"Помилка: {error} Спробуйте ще раз.");
+                    continue;
+                }
+                return login;
+            }
+        }
+
+        // Реєстрація: унікальний логін без урахування регістру, пароль не коротший за 4 символи.
+        // Роль завжди «користувач»: якби її можна було вибрати, будь-хто зробив би себе адміністратором.
+        static bool Register(int[] userIds, string[] logins, int[] hashes, string[] fullNames,
+                             string[] roles, bool[] userActive, ref int userCount, ref int nextUserId,
+                             int userCapacity)
+        {
+            if (userCount == userCapacity)
+            {
+                Console.WriteLine("Більше користувачів додати не можна.");
+                return false;
+            }
+
+            string login = ReadLogin("Логін: ");
+
+            for (int i = 0; i < userCount; i++)
+            {
+                if (logins[i].ToLower() == login.ToLower())
+                {
+                    Console.WriteLine("Такий логін уже зайнятий.");
+                    return false;
+                }
+            }
+
+            string password = ReadPassword("Пароль: ");
+            if (password.Length < 4)
+            {
+                Console.WriteLine("Пароль закороткий: щонайменше 4 символи.");
+                return false;
+            }
+
+            string fullName = ReadName("Прізвище та ім'я: ", 40);
+
+            // Усе зібрано й перевірено: тепер пишемо в масиви
+            userIds[userCount] = nextUserId;
+            logins[userCount] = login;
+            hashes[userCount] = PasswordHash(password);
+            fullNames[userCount] = fullName;
+            roles[userCount] = "користувач";
+            userActive[userCount] = true;
+            userCount++;
+            nextUserId++;
+
+            Console.WriteLine($"Користувача {login} створено.");
+            return true;
+        }
+
+        // Вхід: повертає індекс користувача або -1. Одне повідомлення на обидві помилки,
+        // щоб стороння людина не з'ясувала, які логіни існують.
+        static int Login(string[] logins, int[] hashes, bool[] userActive, int userCount)
+        {
+            Console.Write("Логін: ");
+            string login = Normalize(Console.ReadLine());
+            string password = ReadPassword("Пароль: ");
+            int hash = PasswordHash(password);
+
+            for (int i = 0; i < userCount; i++)
+            {
+                if (logins[i].ToLower() == login.ToLower() && hashes[i] == hash && userActive[i])
+                {
+                    return i;
+                }
+            }
+
+            Console.WriteLine("Неправильний логін або пароль.");
+            return -1;
+        }
+
+        // Екран до входу: увійти, зареєструватися або вийти. Повертає індекс користувача,
+        // який увійшов; quit = true, якщо користувач вирішив вийти з програми.
+        static int StartScreen(int[] userIds, string[] logins, int[] hashes, string[] fullNames,
+                               string[] roles, bool[] userActive, ref int userCount, ref int nextUserId,
+                               int userCapacity, out bool quit)
+        {
+            quit = false;
+            while (true)
+            {
+                Console.WriteLine("=== Театр ===");
+                Console.WriteLine("1 — увійти");
+                Console.WriteLine("2 — зареєструватися");
+                Console.WriteLine("0 — вихід");
+                Console.Write("Ваш вибір: ");
+                string? choice = Console.ReadLine();
+                Console.WriteLine();
+
+                switch (choice)
+                {
+                    case "1":
+                        int index = Login(logins, hashes, userActive, userCount);
+                        if (index >= 0)
+                        {
+                            Console.Clear();
+                            return index;
+                        }
+                        Pause();
+                        break;
+                    case "2":
+                        Register(userIds, logins, hashes, fullNames, roles, userActive,
+                                 ref userCount, ref nextUserId, userCapacity);
+                        Pause();
+                        break;
+                    case "0":
+                        quit = true;
+                        return -1;
+                    default:
+                        Console.WriteLine("Немає такого пункту. Спробуйте ще раз.");
+                        Pause();
+                        break;
+                }
+            }
+        }
+
     }
 }
