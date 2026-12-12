@@ -33,6 +33,24 @@ namespace Theatre
             int catCount = 0;                              // скільки позицій у довіднику
             int nextCatId = 1;                             // наступний код жанру
 
+            // Користувачі — третя сутність, теж паралельні масиви
+            const int UserCapacity = 20;
+            int[] userIds = new int[UserCapacity];         // код користувача
+            string[] logins = new string[UserCapacity];    // логін (унікальний)
+            int[] hashes = new int[UserCapacity];          // відбиток пароля, а не сам пароль
+            string[] fullNames = new string[UserCapacity]; // прізвище та ім'я
+            string[] roles = new string[UserCapacity];     // роль: «адміністратор» або «користувач»
+            bool[] userActive = new bool[UserCapacity];    // чи активний (неактивний не може увійти)
+            int userCount = 0;                             // скільки користувачів
+            int nextUserId = 1;                            // наступний код користувача
+
+            // Порожнє сховище користувачів: без першого адміністратора увійти було б неможливо
+            if (CreateFirstAdmin(userIds, logins, hashes, fullNames, roles, userActive,
+                                 ref userCount, ref nextUserId))
+            {
+                Pause();
+            }
+
             while (running)
             {
                 ShowMenu();
@@ -1360,6 +1378,43 @@ namespace Theatre
 
             Console.WriteLine($"\nСимволів: {symbols}, байтів UTF-8: {bytes}.");
             Console.WriteLine($"Length = {text.Length}, GetByteCount = {Encoding.UTF8.GetByteCount(text)}.");
+        }
+
+        // Навчальний відбиток пароля на кодах символів. Множення на 31 робить так, що «абв» і «вба»
+        // дають різні відбитки; переповнення int у C# просто «перекручується», без помилки.
+        // Це не справжній захист, а принцип: пароль не зберігається, зберігається результат обчислення.
+        static int PasswordHash(string password)
+        {
+            int hash = 7;
+            for (int i = 0; i < password.Length; i++)
+            {
+                hash = hash * 31 + (int)password[i];
+            }
+            return hash;
+        }
+
+        // Створює першого адміністратора, якщо користувачів ще немає. Інакше увійти було б неможливо.
+        // Повертає true, якщо створила.
+        static bool CreateFirstAdmin(int[] userIds, string[] logins, int[] hashes, string[] fullNames,
+                                     string[] roles, bool[] userActive, ref int userCount, ref int nextUserId)
+        {
+            if (userCount > 0)
+            {
+                return false;
+            }
+
+            userIds[userCount] = nextUserId;
+            logins[userCount] = "admin";
+            hashes[userCount] = PasswordHash("admin123"); // у масиві лише відбиток
+            fullNames[userCount] = "Адміністратор";
+            roles[userCount] = "адміністратор";
+            userActive[userCount] = true;
+            userCount++;
+            nextUserId++;
+
+            Console.WriteLine("Створено першого адміністратора: логін admin, пароль admin123.");
+            Console.WriteLine("Змініть пароль після входу.");
+            return true;
         }
     }
 }
