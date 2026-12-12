@@ -115,6 +115,10 @@ namespace Theatre
                         ShowCharCodes(Console.ReadLine() ?? "");
                         Pause();
                         break;
+                    case "17":
+                        ChangePassword(hashes, currentUser);
+                        Pause();
+                        break;
                     case "0":
                         running = false; // а не break: break завершив би лише case
                         Console.WriteLine("До побачення.");
@@ -146,6 +150,7 @@ namespace Theatre
             Console.WriteLine("14 — підсумки");
             Console.WriteLine("15 — довідник жанрів");
             Console.WriteLine("16 — дослід: коди символів");
+            Console.WriteLine("17 — змінити пароль");
             Console.WriteLine("0 — вихід");
             Console.Write("Ваш вибір: ");
         }
@@ -1612,6 +1617,41 @@ namespace Theatre
                         break;
                 }
             }
+        }
+
+        // Зміна пароля: поточний (перевіряється відбиток), потім двічі новий. Масив hashes
+        // передається без ref, бо він посилальний: зміна елемента видна ззовні.
+        static void ChangePassword(int[] hashes, int currentUser)
+        {
+            if (currentUser < 0)
+            {
+                Console.WriteLine("Спершу увійдіть.");
+                return;
+            }
+
+            string current = ReadPassword("Поточний пароль: ");
+            if (PasswordHash(current) != hashes[currentUser])
+            {
+                Console.WriteLine("Неправильний поточний пароль.");
+                return;
+            }
+
+            string first = ReadPassword("Новий пароль: ");
+            if (first.Length < 4)
+            {
+                Console.WriteLine("Пароль закороткий: щонайменше 4 символи.");
+                return;
+            }
+
+            string second = ReadPassword("Повторіть новий пароль: ");
+            if (first != second)
+            {
+                Console.WriteLine("Паролі не збігаються. Пароль не змінено.");
+                return;
+            }
+
+            hashes[currentUser] = PasswordHash(first);
+            Console.WriteLine("Пароль змінено.");
         }
 
     }
