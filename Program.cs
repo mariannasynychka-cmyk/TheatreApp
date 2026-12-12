@@ -8,7 +8,6 @@ namespace Theatre
         static void Main(string[] args)
         {
             Console.OutputEncoding = Encoding.UTF8;
-            Console.InputEncoding = Encoding.UTF8;
             bool running = true; // єдиний спосіб вийти з циклу меню
 
             // Сховище вистав: паралельні масиви, по одному на кожне поле запису.
