@@ -109,6 +109,12 @@ namespace Theatre
                         Pause();
                         break;
                     case "7":
+                        if (CheckAdmin(role))
+                        {
+                            SaveRecords(ids, titles, genreIds, directors, dates, durations, prices, sold, count);
+                        }
+                        Pause();
+                        break;
                     case "8":
                     case "9":
                         if (CheckAdmin(role))
@@ -1754,6 +1760,42 @@ namespace Theatre
             Console.WriteLine("  " + PathTo("categories.txt"));
             Console.WriteLine("  " + PathTo("users.txt"));
             Console.WriteLine();
+        }
+
+        // Зберігає вистави: один рядок на запис. Дата з явним форматом, дробове з крапкою.
+        // Масив рядків створюється розміром count, а не Capacity, інакше у файл потрапить сотня порожніх.
+        static bool SaveRecords(int[] ids, string[] titles, int[] genreIds, string[] directors,
+                                DateTime[] dates, int[] durations, double[] prices, int[] sold, int count)
+        {
+            string[] lines = new string[count];
+            for (int i = 0; i < count; i++)
+            {
+                lines[i] = ids[i] + ";"
+                         + titles[i] + ";"
+                         + genreIds[i] + ";"
+                         + directors[i] + ";"
+                         + dates[i].ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture) + ";"
+                         + durations[i] + ";"
+                         + prices[i].ToString(CultureInfo.InvariantCulture) + ";"
+                         + sold[i];
+            }
+
+            try
+            {
+                File.WriteAllLines(PathTo("records.txt"), lines, Encoding.UTF8);
+                Console.WriteLine($"Збережено вистав: {count}.");
+                return true;
+            }
+            catch (IOException e)
+            {
+                Console.WriteLine($"Не вдалося зберегти вистави: {e.Message}");
+                return false;
+            }
+            catch (UnauthorizedAccessException e)
+            {
+                Console.WriteLine($"Не вдалося зберегти вистави: {e.Message}");
+                return false;
+            }
         }
     }
 }
