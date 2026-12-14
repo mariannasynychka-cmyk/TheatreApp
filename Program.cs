@@ -1,5 +1,6 @@
-﻿using System.Text;
+﻿using System.Data;
 using System.Globalization;
+using System.Text;
 
 namespace Theatre
 {
@@ -8,6 +9,7 @@ namespace Theatre
         static void Main(string[] args)
         {
             Console.OutputEncoding = Encoding.UTF8;
+            Console.InputEncoding = Encoding.UTF8;
             bool running = true; // єдиний спосіб вийти з циклу меню
 
             // Сховище вистав: паралельні масиви, по одному на кожне поле запису.
@@ -15,20 +17,20 @@ namespace Theatre
             const int Capacity = 100;                      // місткість сховища, не змінюється
             int[] ids = new int[Capacity];                 // код вистави (призначає програма)
             string[] titles = new string[Capacity];        // назва
-            int[] genreIds = new int[Capacity];            // код жанру (поки що вводиться числом)
+            int[] genreIds = new int[Capacity];            // код жанру (з довідника)
             string[] directors = new string[Capacity];     // режисер
             DateTime[] dates = new DateTime[Capacity];     // дата й час
             int[] durations = new int[Capacity];           // тривалість, хвилин
             double[] prices = new double[Capacity];        // ціна квитка
             int[] sold = new int[Capacity];                // продано квитків
             int count = 0;                                 // скільки місць зайнято
-            int nextId = 1;                                // наступний код вистави 
+            int nextId = 1;                                // наступний код вистави
 
-                                                           // Довідник жанрів — друга сутність, теж паралельні масиви (cat — від category)
-            const int CatCapacity = 20;                    // двадцяти позицій вистачить із запасом
+            // Довідник жанрів — друга сутність (cat — від category)
+            const int CatCapacity = 20;
             int[] catIds = new int[CatCapacity];           // код жанру
             string[] catNames = new string[CatCapacity];   // назва жанру
-            bool[] catActive = new bool[CatCapacity];      // чи активний (вимкнений не видаляємо)
+            bool[] catActive = new bool[CatCapacity];      // чи активний
             int catCount = 0;                              // скільки позицій у довіднику
             int nextCatId = 1;                             // наступний код жанру
 
@@ -43,6 +45,9 @@ namespace Theatre
             int userCount = 0;                             // скільки користувачів
             int nextUserId = 1;                            // наступний код користувача
             int currentUser = -1;                          // індекс того, хто увійшов; -1 — ніхто
+
+            // Куди підуть файли: вивести шлях хоч раз, щоб було видно, де їх шукати
+            ShowFilePaths();
 
             // Порожнє сховище користувачів: без першого адміністратора увійти було б неможливо
             if (CreateFirstAdmin(userIds, logins, hashes, fullNames, roles, userActive,
@@ -66,48 +71,64 @@ namespace Theatre
                     continue;
                 }
 
-                ShowMenu();
+                string role = roles[currentUser];
+                ShowMenu(logins[currentUser], role);
                 string? choice = Console.ReadLine(); // string, щоб Enter чи літера не валили програму
                 Console.WriteLine();
 
+                // Пункти меню для ролі «користувач» приховані, але кожен метод ще й сам перевіряє роль
                 switch (choice)
                 {
                     case "1":
-                        PrintPerformances(ids, titles, genreIds, directors, dates, durations, prices, sold, count, catIds, catNames, catCount);
-                        Pause(); break;
-                    case "2":AddPerformance(ids, titles, genreIds, directors, dates, durations, prices, sold,
-                                       ref count, ref nextId, Capacity, catIds, catNames, catActive, catCount); Pause(); break;
+                        PrintPerformances(ids, titles, genreIds, directors, dates, durations, prices, sold, count,
+                                          catIds, catNames, catCount);
+                        Pause();
+                        break;
+                    case "2":
+                        AddPerformance(ids, titles, genreIds, directors, dates, durations, prices, sold,
+                                       ref count, ref nextId, Capacity, catIds, catNames, catActive, catCount, role);
+                        Pause();
+                        break;
                     case "3":
-                        FindPerformances(ids, titles, genreIds, directors, dates, durations, prices, sold, count, catIds, catNames, catCount);
+                        FindPerformances(ids, titles, genreIds, directors, dates, durations, prices, sold, count,
+                                         catIds, catNames, catCount);
                         Pause();
                         break;
                     case "4":
-                        UpdatePerformance(ids, titles, genreIds, directors, dates, durations, prices, sold, count, catIds, catNames, catActive, catCount);
+                        UpdatePerformance(ids, titles, genreIds, directors, dates, durations, prices, sold, count,
+                                          catIds, catNames, catActive, catCount, role);
                         Pause();
                         break;
                     case "5":
                         DeletePerformance(ids, titles, genreIds, directors, dates, durations, prices, sold,
-                                          ref count);
+                                          ref count, role);
                         Pause();
                         break;
-                    case "6": ShowPivot(genreIds, dates, prices, sold, count, catIds, catNames, catCount); 
+                    case "6":
+                        ShowPivot(genreIds, dates, prices, sold, count, catIds, catNames, catCount);
                         Pause();
                         break;
                     case "7":
                     case "8":
                     case "9":
-                        Console.WriteLine("Поки не зроблено.");
+                        if (CheckAdmin(role))
+                        {
+                            Console.WriteLine("Поки не зроблено.");
+                        }
                         Pause();
                         break;
                     case "10":
                         FillSampleData(ids, titles, genreIds, directors, dates, durations, prices, sold,
-                                       ref count, ref nextId, Capacity, catIds, catNames, catActive, ref catCount, ref nextCatId, CatCapacity); Pause(); break;
+                                       ref count, ref nextId, Capacity,
+                                       catIds, catNames, catActive, ref catCount, ref nextCatId, CatCapacity, role);
+                        Pause();
+                        break;
                     case "11": ShowAbout(); Pause(); break;
                     case "12": ShowRevenueTable(); Pause(); break;
                     case "13": ShowGenreTable(); Pause(); break;
                     case "14": ShowSummary(ids, titles, prices, sold, count); Pause(); break;
                     case "15":
-                        ManageCategories(catIds, catNames, catActive, ref catCount, ref nextCatId, CatCapacity);
+                        ManageCategories(catIds, catNames, catActive, ref catCount, ref nextCatId, CatCapacity, role);
                         break;
                     case "16":
                         Console.Write("Введіть рядок: ");
@@ -116,6 +137,11 @@ namespace Theatre
                         break;
                     case "17":
                         ChangePassword(hashes, currentUser);
+                        Pause();
+                        break;
+                    case "18":
+                        currentUser = -1; // повертаємося на екран входу
+                        Console.WriteLine("Ви вийшли з облікового запису.");
                         Pause();
                         break;
                     case "0":
@@ -130,26 +156,44 @@ namespace Theatre
             }
         }
 
-        static void ShowMenu() // Виводить головне меню
+        // Виводить головне меню залежно від ролі: користувач бачить перегляд, пошук і звіти,
+        // адміністратор — усе.
+        static void ShowMenu(string login, string role)
         {
+            bool admin = IsAdmin(role);
+
             Console.WriteLine("=== Театр ===");
+            Console.WriteLine($"Користувач: {login} ({role})");
             Console.WriteLine("1 — показати всі вистави");
-            Console.WriteLine("2 — додати виставу");
+            if (admin)
+            {
+                Console.WriteLine("2 — додати виставу");
+            }
             Console.WriteLine("3 — знайти за умовою");
-            Console.WriteLine("4 — змінити виставу");
-            Console.WriteLine("5 — видалити виставу");
+            if (admin)
+            {
+                Console.WriteLine("4 — змінити виставу");
+                Console.WriteLine("5 — видалити виставу");
+            }
             Console.WriteLine("6 — зведена таблиця");
-            Console.WriteLine("7 — зберегти у файл");
-            Console.WriteLine("8 — завантажити з файлу");
-            Console.WriteLine("9 — експорт у CSV");
-            Console.WriteLine("10 — заповнити тестовими виставами");
+            if (admin)
+            {
+                Console.WriteLine("7 — зберегти у файл");
+                Console.WriteLine("8 — завантажити з файлу");
+                Console.WriteLine("9 — експорт у CSV");
+                Console.WriteLine("10 — заповнити тестовими виставами");
+            }
             Console.WriteLine("11 — довідка");
             Console.WriteLine("12 — таблиця виторгу залежно від ціни квитка");
             Console.WriteLine("13 — кількість вистав за жанрами і днями тижня");
             Console.WriteLine("14 — підсумки");
-            Console.WriteLine("15 — довідник жанрів");
+            if (admin)
+            {
+                Console.WriteLine("15 — довідник жанрів");
+            }
             Console.WriteLine("16 — дослід: коди символів");
             Console.WriteLine("17 — змінити пароль");
+            Console.WriteLine("18 — вийти з облікового запису");
             Console.WriteLine("0 — вихід");
             Console.Write("Ваш вибір: ");
         }
@@ -346,8 +390,13 @@ namespace Theatre
         // лічильники count і nextId — з ref, щоб зміна була видна в Main.
         static void AddPerformance(int[] ids, string[] titles, int[] genreIds, string[] directors,
                                    DateTime[] dates, int[] durations, double[] prices, int[] sold,
-                                   ref int count, ref int nextId, int capacity, int[] catIds, string[] catNames, bool[] catActive, int catCount)
+                                   ref int count, ref int nextId, int capacity, int[] catIds, string[] catNames, bool[] catActive, int catCount, string role)
         {
+            if (!CheckAdmin(role))
+            {
+                return; // метод сам відмовляє: сховати пункт меню замало
+            }
+
             // Перевірка на заповненість — до того, як питати поля
             if (count == capacity)
             {
@@ -455,8 +504,14 @@ namespace Theatre
         static void FillSampleData(int[] ids, string[] titles, int[] genreIds, string[] directors,
                                    DateTime[] dates, int[] durations, double[] prices, int[] sold,
                                    ref int count, ref int nextId, int capacity, int[] catIds, string[] catNames, bool[] catActive,
-                                   ref int catCount, ref int nextCatId, int catCapacity)
+                                   ref int catCount, ref int nextCatId, int catCapacity, string role)
         {
+
+            if (!CheckAdmin(role))
+            {
+                return; // метод сам відмовляє: сховати пункт меню замало
+            }
+
             string[] sampleTitles = { "Лісова пісня", "Мірандоліна", "Ніч перед Різдвом",
                                       "Едіп-цар", "Снігова королева", "Лис Микита", "Украдене щастя", "Сорочинський ярмарок" };
             string[] sampleGenreNames = { "Драма", "Комедія", "Мюзикл", "Трагедія",
@@ -678,8 +733,13 @@ namespace Theatre
         // Зміна вистави за номером. Показує поточні значення в підказках, порожній Enter
         // лишає поле без змін. Номер вистави не редагується
         static void UpdatePerformance(int[] ids, string[] titles, int[] genreIds, string[] directors,
-                                      DateTime[] dates, int[] durations, double[] prices, int[] sold, int count, int[] catIds, string[] catNames, bool[] catActive, int catCount)
+                                      DateTime[] dates, int[] durations, double[] prices, int[] sold, int count, int[] catIds, string[] catNames, bool[] catActive, int catCount, string role)
         {
+            if (!CheckAdmin(role))
+            {
+                return; // метод сам відмовляє: сховати пункт меню замало
+            }
+
             if (count == 0)
             {
                 Console.WriteLine("Сховище порожнє.");
@@ -716,8 +776,13 @@ namespace Theatre
         // Видалення вистави за номером зі зсувом усіх масивів, підтвердженням і зменшенням лічильника
         static void DeletePerformance(int[] ids, string[] titles, int[] genreIds, string[] directors,
                                       DateTime[] dates, int[] durations, double[] prices, int[] sold,
-                                      ref int count)
+                                      ref int count, string role)
         {
+            if (!CheckAdmin(role))
+            {
+                return; // метод сам відмовляє: сховати пункт меню замало
+            }
+
             if (count == 0)
             {
                 Console.WriteLine("Сховище порожнє.");
@@ -878,8 +943,13 @@ namespace Theatre
 
         // Підменю довідника: перегляд, додавання, вимкнення.
         static void ManageCategories(int[] catIds, string[] catNames, bool[] catActive,
-                                     ref int catCount, ref int nextCatId, int catCapacity)
+                                     ref int catCount, ref int nextCatId, int catCapacity, string role)
         {
+            if (!CheckAdmin(role))
+            {
+                return; // метод сам відмовляє: сховати пункт меню замало
+            }
+
             bool back = false;
             while (!back)
             {
@@ -1653,5 +1723,37 @@ namespace Theatre
             Console.WriteLine("Пароль змінено.");
         }
 
+        // Чи є роль адміністратора
+        static bool IsAdmin(string role)
+        {
+            return role == "адміністратор";
+        }
+
+        // Перевіряє, що дію виконує адміністратор. Для користувача друкує відмову й повертає false.
+        static bool CheckAdmin(string role)
+        {
+            if (IsAdmin(role))
+            {
+                return true;
+            }
+            Console.WriteLine("Дія доступна лише адміністратору.");
+            return false;
+        }
+
+        // Складає повний шлях до файлу в теці програми, а не поруч із кодом
+        static string PathTo(string name)
+        {
+            return Path.Combine(AppContext.BaseDirectory, name);
+        }
+
+        // Друкує, куди підуть файли даних
+        static void ShowFilePaths()
+        {
+            Console.WriteLine("Файли даних:");
+            Console.WriteLine("  " + PathTo("records.txt"));
+            Console.WriteLine("  " + PathTo("categories.txt"));
+            Console.WriteLine("  " + PathTo("users.txt"));
+            Console.WriteLine();
+        }
     }
 }
