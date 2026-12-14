@@ -49,12 +49,16 @@ namespace Theatre
             // Куди підуть файли: вивести шлях хоч раз, щоб було видно, де їх шукати
             ShowFilePaths();
 
-            // Порожнє сховище користувачів: без першого адміністратора увійти було б неможливо
-            if (CreateFirstAdmin(userIds, logins, hashes, fullNames, roles, userActive,
-                                 ref userCount, ref nextUserId))
-            {
-                Pause();
-            }
+            // Автоматичне завантаження при запуску: спершу довідник, потім користувачі й записи
+            LoadAll(ids, titles, genreIds, directors, dates, durations, prices, sold,
+                    ref count, ref nextId, Capacity,
+                    catIds, catNames, catActive, ref catCount, ref nextCatId, CatCapacity,
+                    userIds, logins, hashes, fullNames, roles, userActive, ref userCount, ref nextUserId, UserCapacity);
+
+            // Якщо користувачів немає (перший запуск), потрібен перший адміністратор, інакше ніхто не увійде
+            CreateFirstAdmin(userIds, logins, hashes, fullNames, roles, userActive,
+                             ref userCount, ref nextUserId);
+            Pause();
 
             while (running)
             {
@@ -117,6 +121,18 @@ namespace Theatre
                         Pause();
                         break;
                     case "8":
+                        if (CheckAdmin(role))
+                        {
+                            LoadAll(ids, titles, genreIds, directors, dates, durations, prices, sold,
+                                    ref count, ref nextId, Capacity,
+                                    catIds, catNames, catActive, ref catCount, ref nextCatId, CatCapacity,
+                                    userIds, logins, hashes, fullNames, roles, userActive,
+                                    ref userCount, ref nextUserId, UserCapacity);
+                            currentUser = -1; // список користувачів міг змінитися: входимо знову
+                            Console.WriteLine("Дані завантажено. Увійдіть знову.");
+                        }
+                        Pause();
+                        break;
                     case "9":
                         if (CheckAdmin(role))
                         {
@@ -1866,6 +1882,240 @@ namespace Theatre
             SaveCategories(catIds, catNames, catActive, catCount);
             SaveUsers(userIds, logins, hashes, fullNames, roles, userActive, userCount);
             SaveRecords(ids, titles, genreIds, directors, dates, durations, prices, sold, count);
+        }
+
+        // Завантажує довідник. Файлу ще немає, не помилка
+        static void LoadCategories(int[] catIds, string[] catNames, bool[] catActive,
+                                   ref int catCount, ref int nextCatId, int catCapacity)
+        {
+            string path = PathTo("categories.txt");
+            if (!File.Exists(path))
+            {
+                Console.WriteLine("Файл categories.txt не знайдено, довідник лишається порожнім.");
+                return;
+            }
+
+            string[] lines = File.ReadAllLines(path, Encoding.UTF8);
+            catCount = 0; // обнуляємо, інакше завантаження додасть записи до наявних і подвоїть їх
+            int skipped = 0;
+            int maxId = 0;
+
+            for (int i = 0; i < lines.Length; i++)
+            {
+                if (lines[i].Trim().Length == 0)
+                {
+                    continue; // порожні рядки (зокрема останній) пропускаємо
+                }
+                if (catCount == catCapacity)
+                {
+                    Console.WriteLine("У файлі жанрів більше, ніж вміщає довідник: решту пропущено.");
+                    break;
+                }
+
+                string[] parts = lines[i].Split(';');
+                if (parts.Length != 3)
+                {
+                    skipped++;
+                    continue; // битий рядок — пропускаємо
+                }
+                if (!int.TryParse(parts[0], out int id) || id < 1 ||
+                    CheckName(parts[1], 20).Length > 0 ||
+                    (parts[2] != "0" && parts[2] != "1") ||
+                    CategoryIndex(catIds, catCount, id) != -1)
+                {
+                    skipped++;
+                    continue;
+                }
+
+                catIds[catCount] = id;
+                catNames[catCount] = parts[1];
+                catActive[catCount] = parts[2] == "1";
+                catCount++;
+                if (id > maxId)
+                {
+                    maxId = id;
+                }
+            }
+
+            nextCatId = maxId + 1; // нові жанри не повторять збережені коди
+            Console.WriteLine($"Завантажено жанрів: {catCount}.");
+            if (skipped > 0)
+            {
+                Console.WriteLine($"Пропущено зіпсованих рядків у categories.txt: {skipped}.");
+            }
+        }
+
+        // Завантажує користувачів із перевіркою кожного поля.
+        static void LoadUsers(int[] userIds, string[] logins, int[] hashes, string[] fullNames,
+                              string[] roles, bool[] userActive, ref int userCount, ref int nextUserId,
+                              int userCapacity)
+        {
+            string path = PathTo("users.txt");
+            if (!File.Exists(path))
+            {
+                Console.WriteLine("Файл users.txt не знайдено, користувачів поки немає.");
+                return;
+            }
+
+            string[] lines = File.ReadAllLines(path, Encoding.UTF8);
+            userCount = 0;
+            int skipped = 0;
+            int maxId = 0;
+
+            for (int i = 0; i < lines.Length; i++)
+            {
+                if (lines[i].Trim().Length == 0)
+                {
+                    continue;
+                }
+                if (userCount == userCapacity)
+                {
+                    Console.WriteLine("У файлі користувачів більше, ніж вміщає сховище: решту пропущено.");
+                    break;
+                }
+
+                string[] parts = lines[i].Split(';');
+                if (parts.Length != 6)
+                {
+                    skipped++;
+                    continue;
+                }
+                if (!int.TryParse(parts[0], out int id) || id < 1 ||
+                    CheckLogin(parts[1]).Length > 0 ||
+                    !int.TryParse(parts[2], out int hash) ||
+                    CheckName(parts[3], 40).Length > 0 ||
+                    (parts[4] != "адміністратор" && parts[4] != "користувач") ||
+                    (parts[5] != "0" && parts[5] != "1"))
+                {
+                    skipped++;
+                    continue;
+                }
+
+                bool duplicate = false; // логін має бути унікальним і у файлі
+                for (int k = 0; k < userCount; k++)
+                {
+                    if (logins[k].ToLower() == parts[1].ToLower() || userIds[k] == id)
+                    {
+                        duplicate = true;
+                    }
+                }
+                if (duplicate)
+                {
+                    skipped++;
+                    continue;
+                }
+
+                userIds[userCount] = id;
+                logins[userCount] = parts[1];
+                hashes[userCount] = hash;
+                fullNames[userCount] = parts[3];
+                roles[userCount] = parts[4];
+                userActive[userCount] = parts[5] == "1";
+                userCount++;
+                if (id > maxId)
+                {
+                    maxId = id;
+                }
+            }
+
+            nextUserId = maxId + 1;
+            Console.WriteLine($"Завантажено користувачів: {userCount}.");
+            if (skipped > 0)
+            {
+                Console.WriteLine($"Пропущено зіпсованих рядків у users.txt: {skipped}.");
+            }
+        }
+
+        // Завантажує вистави. Довідник уже має бути завантажений: інакше немає з чим звіряти коди жанрів.
+        static void LoadRecords(int[] ids, string[] titles, int[] genreIds, string[] directors,
+                                DateTime[] dates, int[] durations, double[] prices, int[] sold,
+                                ref int count, ref int nextId, int capacity, int[] catIds, int catCount)
+        {
+            string path = PathTo("records.txt");
+            if (!File.Exists(path))
+            {
+                Console.WriteLine("Файл records.txt не знайдено, вистав поки немає.");
+                return;
+            }
+
+            string[] lines = File.ReadAllLines(path, Encoding.UTF8);
+            count = 0;
+            int skipped = 0;
+            int maxId = 0;
+
+            for (int i = 0; i < lines.Length; i++)
+            {
+                if (lines[i].Trim().Length == 0)
+                {
+                    continue;
+                }
+                if (count == capacity)
+                {
+                    Console.WriteLine("У файлі вистав більше, ніж вміщає сховище: решту пропущено.");
+                    break;
+                }
+
+                string[] parts = lines[i].Split(';');
+                if (parts.Length != 8)
+                {
+                    skipped++;
+                    continue;
+                }
+                if (!int.TryParse(parts[0], out int id) || id < 1 ||
+                    CheckName(parts[1], 60).Length > 0 ||
+                    !int.TryParse(parts[2], out int genreId) ||
+                    CheckName(parts[3], 30).Length > 0 ||
+                    !DateTime.TryParseExact(parts[4], "dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture,
+                                            DateTimeStyles.None, out DateTime date) ||
+                    !int.TryParse(parts[5], out int duration) || duration < 1 || duration > 600 ||
+                    !double.TryParse(parts[6], NumberStyles.Float, CultureInfo.InvariantCulture,
+                                     out double price) || !(price >= 0 && price <= 10000) ||
+                    !int.TryParse(parts[7], out int ticketsSold) || ticketsSold < 0 || ticketsSold > 10000 ||
+                    CategoryIndex(catIds, catCount, genreId) == -1 ||
+                    FindIndexById(ids, count, id) != -1)
+                {
+                    skipped++;
+                    continue;
+                }
+
+                ids[count] = id;
+                titles[count] = parts[1];
+                genreIds[count] = genreId;
+                directors[count] = parts[3];
+                dates[count] = date;
+                durations[count] = duration;
+                prices[count] = price;
+                sold[count] = ticketsSold;
+                count++;
+                if (id > maxId)
+                {
+                    maxId = id;
+                }
+            }
+
+            nextId = maxId + 1;
+            Console.WriteLine($"Завантажено вистав: {count}.");
+            if (skipped > 0)
+            {
+                Console.WriteLine($"Пропущено зіпсованих рядків у records.txt: {skipped}.");
+            }
+        }
+
+        // Завантажує всі три сутності в правильному порядку: довідник, користувачі, вистави.
+        static void LoadAll(int[] ids, string[] titles, int[] genreIds, string[] directors,
+                            DateTime[] dates, int[] durations, double[] prices, int[] sold,
+                            ref int count, ref int nextId, int capacity,
+                            int[] catIds, string[] catNames, bool[] catActive,
+                            ref int catCount, ref int nextCatId, int catCapacity,
+                            int[] userIds, string[] logins, int[] hashes, string[] fullNames,
+                            string[] roles, bool[] userActive, ref int userCount, ref int nextUserId,
+                            int userCapacity)
+        {
+            LoadCategories(catIds, catNames, catActive, ref catCount, ref nextCatId, catCapacity);
+            LoadUsers(userIds, logins, hashes, fullNames, roles, userActive,
+                      ref userCount, ref nextUserId, userCapacity);
+            LoadRecords(ids, titles, genreIds, directors, dates, durations, prices, sold,
+                        ref count, ref nextId, capacity, catIds, catCount);
         }
     }
 }
