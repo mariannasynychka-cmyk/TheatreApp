@@ -111,7 +111,8 @@ namespace Theatre
                     case "7":
                         if (CheckAdmin(role))
                         {
-                            SaveRecords(ids, titles, genreIds, directors, dates, durations, prices, sold, count);
+                            SaveAll(ids, titles, genreIds, directors, dates, durations, prices, sold, count,
+                            catIds, catNames, catActive, catCount, userIds, logins, hashes, fullNames, roles, userActive, userCount);
                         }
                         Pause();
                         break;
@@ -1796,6 +1797,75 @@ namespace Theatre
                 Console.WriteLine($"Не вдалося зберегти вистави: {e.Message}");
                 return false;
             }
+        }
+
+        // Зберігає довідник жанрів: код;назва;1 або 0 (активний чи ні)
+        static bool SaveCategories(int[] catIds, string[] catNames, bool[] catActive, int catCount)
+        {
+            string[] lines = new string[catCount];
+            for (int i = 0; i < catCount; i++)
+            {
+                lines[i] = catIds[i] + ";" + catNames[i] + ";" + (catActive[i] ? "1" : "0");
+            }
+
+            try
+            {
+                File.WriteAllLines(PathTo("categories.txt"), lines, Encoding.UTF8);
+                Console.WriteLine($"Збережено жанрів: {catCount}.");
+                return true;
+            }
+            catch (IOException e)
+            {
+                Console.WriteLine($"Не вдалося зберегти жанри: {e.Message}");
+                return false;
+            }
+            catch (UnauthorizedAccessException e)
+            {
+                Console.WriteLine($"Не вдалося зберегти жанри: {e.Message}");
+                return false;
+            }
+        }
+
+        // Зберігає користувачів: код;логін;відбиток пароля;прізвище та ім'я;роль;1 або 0.
+        // Пароль у файлі лише у вигляді відбитка, як і в пам'яті.
+        static bool SaveUsers(int[] userIds, string[] logins, int[] hashes, string[] fullNames,
+                              string[] roles, bool[] userActive, int userCount)
+        {
+            string[] lines = new string[userCount];
+            for (int i = 0; i < userCount; i++)
+            {
+                lines[i] = userIds[i] + ";" + logins[i] + ";" + hashes[i] + ";"
+                         + fullNames[i] + ";" + roles[i] + ";" + (userActive[i] ? "1" : "0");
+            }
+
+            try
+            {
+                File.WriteAllLines(PathTo("users.txt"), lines, Encoding.UTF8);
+                Console.WriteLine($"Збережено користувачів: {userCount}.");
+                return true;
+            }
+            catch (IOException e)
+            {
+                Console.WriteLine($"Не вдалося зберегти користувачів: {e.Message}");
+                return false;
+            }
+            catch (UnauthorizedAccessException e)
+            {
+                Console.WriteLine($"Не вдалося зберегти користувачів: {e.Message}");
+                return false;
+            }
+        }
+
+        // Зберігає всі три сутності одним викликом.
+        static void SaveAll(int[] ids, string[] titles, int[] genreIds, string[] directors,
+                            DateTime[] dates, int[] durations, double[] prices, int[] sold, int count,
+                            int[] catIds, string[] catNames, bool[] catActive, int catCount,
+                            int[] userIds, string[] logins, int[] hashes, string[] fullNames,
+                            string[] roles, bool[] userActive, int userCount)
+        {
+            SaveCategories(catIds, catNames, catActive, catCount);
+            SaveUsers(userIds, logins, hashes, fullNames, roles, userActive, userCount);
+            SaveRecords(ids, titles, genreIds, directors, dates, durations, prices, sold, count);
         }
     }
 }
