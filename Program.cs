@@ -9,7 +9,6 @@ namespace Theatre
         static void Main(string[] args)
         {
             Console.OutputEncoding = Encoding.UTF8;
-            Console.InputEncoding = Encoding.UTF8;
             bool running = true; // єдиний спосіб вийти з циклу меню
 
             // Сховище вистав: паралельні масиви, по одному на кожне поле запису.
@@ -34,17 +33,20 @@ namespace Theatre
             int catCount = 0;                              // скільки позицій у довіднику
             int nextCatId = 1;                             // наступний код жанру
 
-            // Користувачі — третя сутність, теж паралельні масиви
+            // Користувачі — третя сутність
             const int UserCapacity = 20;
             int[] userIds = new int[UserCapacity];         // код користувача
             string[] logins = new string[UserCapacity];    // логін (унікальний)
             int[] hashes = new int[UserCapacity];          // відбиток пароля, а не сам пароль
             string[] fullNames = new string[UserCapacity]; // прізвище та ім'я
             string[] roles = new string[UserCapacity];     // роль: «адміністратор» або «користувач»
-            bool[] userActive = new bool[UserCapacity];    // чи активний (неактивний не може увійти)
+            bool[] userActive = new bool[UserCapacity];    // чи активний
             int userCount = 0;                             // скільки користувачів
             int nextUserId = 1;                            // наступний код користувача
             int currentUser = -1;                          // індекс того, хто увійшов; -1 — ніхто
+
+            // Ознака «є незбережені зміни»: її ставлять методи, що правлять дані, а скидає збереження
+            bool unsaved = false;
 
             // Куди підуть файли: вивести шлях хоч раз, щоб було видно, де їх шукати
             ShowFilePaths();
@@ -53,11 +55,15 @@ namespace Theatre
             LoadAll(ids, titles, genreIds, directors, dates, durations, prices, sold,
                     ref count, ref nextId, Capacity,
                     catIds, catNames, catActive, ref catCount, ref nextCatId, CatCapacity,
-                    userIds, logins, hashes, fullNames, roles, userActive, ref userCount, ref nextUserId, UserCapacity);
+                    userIds, logins, hashes, fullNames, roles, userActive, ref userCount, ref nextUserId, UserCapacity,
+                    ref unsaved);
 
             // Якщо користувачів немає (перший запуск), потрібен перший адміністратор, інакше ніхто не увійде
-            CreateFirstAdmin(userIds, logins, hashes, fullNames, roles, userActive,
-                             ref userCount, ref nextUserId);
+            if (CreateFirstAdmin(userIds, logins, hashes, fullNames, roles, userActive,
+                                 ref userCount, ref nextUserId))
+            {
+                unsaved = true; // його ще немає у файлі
+            }
             Pause();
 
             while (running)
@@ -66,11 +72,10 @@ namespace Theatre
                 if (currentUser == -1)
                 {
                     currentUser = StartScreen(userIds, logins, hashes, fullNames, roles, userActive,
-                                              ref userCount, ref nextUserId, UserCapacity, out bool quit);
+                                              ref userCount, ref nextUserId, UserCapacity, ref unsaved, out bool quit);
                     if (quit)
                     {
                         running = false;
-                        Console.WriteLine("До побачення.");
                     }
                     continue;
                 }
@@ -80,7 +85,6 @@ namespace Theatre
                 string? choice = Console.ReadLine(); // string, щоб Enter чи літера не валили програму
                 Console.WriteLine();
 
-                // Пункти меню для ролі «користувач» приховані, але кожен метод ще й сам перевіряє роль
                 switch (choice)
                 {
                     case "1":
@@ -90,7 +94,8 @@ namespace Theatre
                         break;
                     case "2":
                         AddPerformance(ids, titles, genreIds, directors, dates, durations, prices, sold,
-                                       ref count, ref nextId, Capacity, catIds, catNames, catActive, catCount, role);
+                                       ref count, ref nextId, Capacity, catIds, catNames, catActive, catCount,
+                                       role, ref unsaved);
                         Pause();
                         break;
                     case "3":
@@ -100,12 +105,12 @@ namespace Theatre
                         break;
                     case "4":
                         UpdatePerformance(ids, titles, genreIds, directors, dates, durations, prices, sold, count,
-                                          catIds, catNames, catActive, catCount, role);
+                                          catIds, catNames, catActive, catCount, role, ref unsaved);
                         Pause();
                         break;
                     case "5":
                         DeletePerformance(ids, titles, genreIds, directors, dates, durations, prices, sold,
-                                          ref count, role);
+                                          ref count, role, ref unsaved);
                         Pause();
                         break;
                     case "6":
@@ -116,20 +121,26 @@ namespace Theatre
                         if (CheckAdmin(role))
                         {
                             SaveAll(ids, titles, genreIds, directors, dates, durations, prices, sold, count,
-                            catIds, catNames, catActive, catCount, userIds, logins, hashes, fullNames, roles, userActive, userCount);
+                                    catIds, catNames, catActive, catCount,
+                                    userIds, logins, hashes, fullNames, roles, userActive, userCount,
+                                    ref unsaved);
                         }
                         Pause();
                         break;
                     case "8":
                         if (CheckAdmin(role))
                         {
-                            LoadAll(ids, titles, genreIds, directors, dates, durations, prices, sold,
-                                    ref count, ref nextId, Capacity,
-                                    catIds, catNames, catActive, ref catCount, ref nextCatId, CatCapacity,
-                                    userIds, logins, hashes, fullNames, roles, userActive,
-                                    ref userCount, ref nextUserId, UserCapacity);
-                            currentUser = -1; // список користувачів міг змінитися: входимо знову
-                            Console.WriteLine("Дані завантажено. Увійдіть знову.");
+                            // Завантаження затре незбережені зміни, тому питаємо
+                            if (!unsaved || AskYes("Незбережені зміни буде втрачено. Завантажити? (так/ні): "))
+                            {
+                                LoadAll(ids, titles, genreIds, directors, dates, durations, prices, sold,
+                                        ref count, ref nextId, Capacity,
+                                        catIds, catNames, catActive, ref catCount, ref nextCatId, CatCapacity,
+                                        userIds, logins, hashes, fullNames, roles, userActive,
+                                        ref userCount, ref nextUserId, UserCapacity, ref unsaved);
+                                currentUser = -1; // список користувачів міг змінитися: входимо знову
+                                Console.WriteLine("Дані завантажено. Увійдіть знову.");
+                            }
                         }
                         Pause();
                         break;
@@ -143,7 +154,8 @@ namespace Theatre
                     case "10":
                         FillSampleData(ids, titles, genreIds, directors, dates, durations, prices, sold,
                                        ref count, ref nextId, Capacity,
-                                       catIds, catNames, catActive, ref catCount, ref nextCatId, CatCapacity, role);
+                                       catIds, catNames, catActive, ref catCount, ref nextCatId, CatCapacity,
+                                       role, ref unsaved);
                         Pause();
                         break;
                     case "11": ShowAbout(); Pause(); break;
@@ -151,7 +163,8 @@ namespace Theatre
                     case "13": ShowGenreTable(); Pause(); break;
                     case "14": ShowSummary(ids, titles, prices, sold, count); Pause(); break;
                     case "15":
-                        ManageCategories(catIds, catNames, catActive, ref catCount, ref nextCatId, CatCapacity, role);
+                        ManageCategories(catIds, catNames, catActive, ref catCount, ref nextCatId, CatCapacity,
+                                         role, ref unsaved);
                         break;
                     case "16":
                         Console.Write("Введіть рядок: ");
@@ -159,7 +172,7 @@ namespace Theatre
                         Pause();
                         break;
                     case "17":
-                        ChangePassword(hashes, currentUser);
+                        ChangePassword(hashes, currentUser, ref unsaved);
                         Pause();
                         break;
                     case "18":
@@ -169,7 +182,6 @@ namespace Theatre
                         break;
                     case "0":
                         running = false; // а не break: break завершив би лише case
-                        Console.WriteLine("До побачення.");
                         break;
                     default:
                         Console.WriteLine("Немає такого пункту. Спробуйте ще раз.");
@@ -177,6 +189,15 @@ namespace Theatre
                         break;
                 }
             }
+
+            // Єдине місце виходу з програми: тут питаємо про незбережені зміни
+            if (unsaved && AskYes("Є незбережені зміни. Зберегти? (так/ні): "))
+            {
+                SaveAll(ids, titles, genreIds, directors, dates, durations, prices, sold, count,
+                        catIds, catNames, catActive, catCount,
+                        userIds, logins, hashes, fullNames, roles, userActive, userCount, ref unsaved);
+            }
+            Console.WriteLine("До побачення.");
         }
 
         // Виводить головне меню залежно від ролі: користувач бачить перегляд, пошук і звіти,
@@ -413,7 +434,7 @@ namespace Theatre
         // лічильники count і nextId — з ref, щоб зміна була видна в Main.
         static void AddPerformance(int[] ids, string[] titles, int[] genreIds, string[] directors,
                                    DateTime[] dates, int[] durations, double[] prices, int[] sold,
-                                   ref int count, ref int nextId, int capacity, int[] catIds, string[] catNames, bool[] catActive, int catCount, string role)
+                                   ref int count, ref int nextId, int capacity, int[] catIds, string[] catNames, bool[] catActive, int catCount, string role, ref bool unsaved)
         {
             if (!CheckAdmin(role))
             {
@@ -455,6 +476,7 @@ namespace Theatre
             nextId++;
 
             Console.WriteLine($"Додано виставу №{ids[count - 1]}.");
+            unsaved = true;
         }
 
         // Виводить перші count вистав таблицею й підсумки під нею. З клавіатури нічого не читає.
@@ -527,7 +549,7 @@ namespace Theatre
         static void FillSampleData(int[] ids, string[] titles, int[] genreIds, string[] directors,
                                    DateTime[] dates, int[] durations, double[] prices, int[] sold,
                                    ref int count, ref int nextId, int capacity, int[] catIds, string[] catNames, bool[] catActive,
-                                   ref int catCount, ref int nextCatId, int catCapacity, string role)
+                                   ref int catCount, ref int nextCatId, int catCapacity, string role, ref bool unsaved)
         {
 
             if (!CheckAdmin(role))
@@ -586,6 +608,7 @@ namespace Theatre
                 added++;
             }
             Console.WriteLine($"Додано тестових вистав: {added}. Жанрів у довіднику: {catCount}.");
+            unsaved = true;
         }
 
         // Повертає загальний виторг: сума «ціна × продано» по перших count виставах.
@@ -756,7 +779,7 @@ namespace Theatre
         // Зміна вистави за номером. Показує поточні значення в підказках, порожній Enter
         // лишає поле без змін. Номер вистави не редагується
         static void UpdatePerformance(int[] ids, string[] titles, int[] genreIds, string[] directors,
-                                      DateTime[] dates, int[] durations, double[] prices, int[] sold, int count, int[] catIds, string[] catNames, bool[] catActive, int catCount, string role)
+                                      DateTime[] dates, int[] durations, double[] prices, int[] sold, int count, int[] catIds, string[] catNames, bool[] catActive, int catCount, string role, ref bool unsaved)
         {
             if (!CheckAdmin(role))
             {
@@ -794,12 +817,13 @@ namespace Theatre
             prices[index] = price;
             sold[index] = ticketsSold;
             Console.WriteLine($"Виставу №{id} змінено.");
+            unsaved = true;
         }
 
         // Видалення вистави за номером зі зсувом усіх масивів, підтвердженням і зменшенням лічильника
         static void DeletePerformance(int[] ids, string[] titles, int[] genreIds, string[] directors,
                                       DateTime[] dates, int[] durations, double[] prices, int[] sold,
-                                      ref int count, string role)
+                                      ref int count, string role, ref bool unsaved)
         {
             if (!CheckAdmin(role))
             {
@@ -840,6 +864,7 @@ namespace Theatre
             }
             count--; // номери не перенумеровуються: nextId не чіпаємо
             Console.WriteLine($"Виставу №{id} видалено. Лишилося записів: {count}.");
+            unsaved = true;
         }
 
         // Підсумки за один прохід масиву: сума виторгу, найкасовіша вистава (номер і виторг),
@@ -920,7 +945,7 @@ namespace Theatre
 
         // Додає жанр у довідник. Назва унікальна: порівнюємо без урахування регістру.
         static void AddCategory(int[] catIds, string[] catNames, bool[] catActive,
-                                ref int catCount, ref int nextCatId, int catCapacity)
+                                ref int catCount, ref int nextCatId, int catCapacity, ref bool unsaved)
         {
             if (catCount == catCapacity)
             {
@@ -945,6 +970,7 @@ namespace Theatre
             catCount++;   // лічильники збільшуємо після присвоєнь
             nextCatId++;
             Console.WriteLine($"Додано жанр №{catIds[catCount - 1]}.");
+            unsaved = true;
         }
 
         // Виводить усі позиції довідника з позначкою активності.
@@ -966,7 +992,7 @@ namespace Theatre
 
         // Підменю довідника: перегляд, додавання, вимкнення.
         static void ManageCategories(int[] catIds, string[] catNames, bool[] catActive,
-                                     ref int catCount, ref int nextCatId, int catCapacity, string role)
+                                     ref int catCount, ref int nextCatId, int catCapacity, string role, ref bool unsaved)
         {
             if (!CheckAdmin(role))
             {
@@ -992,11 +1018,11 @@ namespace Theatre
                         Pause();
                         break;
                     case "2":
-                        AddCategory(catIds, catNames, catActive, ref catCount, ref nextCatId, catCapacity);
+                        AddCategory(catIds, catNames, catActive, ref catCount, ref nextCatId, catCapacity, ref unsaved);
                         Pause();
                         break;
                     case "3":
-                        DisableCategory(catIds, catNames, catActive, catCount);
+                        DisableCategory(catIds, catNames, catActive, catCount, ref unsaved);
                         Pause();
                         break;
                     case "0":
@@ -1012,7 +1038,7 @@ namespace Theatre
         }
 
         // Вимикає позицію довідника замість видалення: нові записи її вже не отримають, а старі лишаються читабельними
-        static void DisableCategory(int[] catIds, string[] catNames, bool[] catActive, int catCount)
+        static void DisableCategory(int[] catIds, string[] catNames, bool[] catActive, int catCount, ref bool unsaved)
         {
             if (catCount == 0)
             {
@@ -1035,6 +1061,7 @@ namespace Theatre
             }
             catActive[index] = false; // не видаляємо
             Console.WriteLine($"Жанр «{catNames[index]}» вимкнено. У нових записах його вибрати не можна.");
+            unsaved = true;
         }
 
         // Повертає індекс позиції довідника за кодом або -1, якщо такого коду немає
@@ -1604,7 +1631,7 @@ namespace Theatre
         // Роль завжди «користувач»: якби її можна було вибрати, будь-хто зробив би себе адміністратором.
         static bool Register(int[] userIds, string[] logins, int[] hashes, string[] fullNames,
                              string[] roles, bool[] userActive, ref int userCount, ref int nextUserId,
-                             int userCapacity)
+                             int userCapacity, ref bool unsaved)
         {
             if (userCount == userCapacity)
             {
@@ -1643,6 +1670,7 @@ namespace Theatre
             nextUserId++;
 
             Console.WriteLine($"Користувача {login} створено.");
+            unsaved = true;
             return true;
         }
 
@@ -1671,7 +1699,7 @@ namespace Theatre
         // який увійшов; quit = true, якщо користувач вирішив вийти з програми.
         static int StartScreen(int[] userIds, string[] logins, int[] hashes, string[] fullNames,
                                string[] roles, bool[] userActive, ref int userCount, ref int nextUserId,
-                               int userCapacity, out bool quit)
+                               int userCapacity, ref bool unsaved, out bool quit)
         {
             quit = false;
             while (true)
@@ -1697,7 +1725,7 @@ namespace Theatre
                         break;
                     case "2":
                         Register(userIds, logins, hashes, fullNames, roles, userActive,
-                                 ref userCount, ref nextUserId, userCapacity);
+                                 ref userCount, ref nextUserId, userCapacity, ref unsaved);
                         Pause();
                         break;
                     case "0":
@@ -1713,7 +1741,7 @@ namespace Theatre
 
         // Зміна пароля: поточний (перевіряється відбиток), потім двічі новий. Масив hashes
         // передається без ref, бо він посилальний: зміна елемента видна ззовні.
-        static void ChangePassword(int[] hashes, int currentUser)
+        static void ChangePassword(int[] hashes, int currentUser, ref bool unsaved)
         {
             if (currentUser < 0)
             {
@@ -1744,6 +1772,7 @@ namespace Theatre
 
             hashes[currentUser] = PasswordHash(first);
             Console.WriteLine("Пароль змінено.");
+            unsaved = true;
         }
 
         // Чи є роль адміністратора
@@ -1872,16 +1901,21 @@ namespace Theatre
             }
         }
 
-        // Зберігає всі три сутності одним викликом.
+        // Зберігає всі три сутності одним викликом. Ознаку незбережених змін скидає лише тоді, коли вдалося записати всі три файли.
         static void SaveAll(int[] ids, string[] titles, int[] genreIds, string[] directors,
                             DateTime[] dates, int[] durations, double[] prices, int[] sold, int count,
                             int[] catIds, string[] catNames, bool[] catActive, int catCount,
                             int[] userIds, string[] logins, int[] hashes, string[] fullNames,
-                            string[] roles, bool[] userActive, int userCount)
+                            string[] roles, bool[] userActive, int userCount, ref bool unsaved)
         {
-            SaveCategories(catIds, catNames, catActive, catCount);
-            SaveUsers(userIds, logins, hashes, fullNames, roles, userActive, userCount);
-            SaveRecords(ids, titles, genreIds, directors, dates, durations, prices, sold, count);
+            bool categoriesOk = SaveCategories(catIds, catNames, catActive, catCount);
+            bool usersOk = SaveUsers(userIds, logins, hashes, fullNames, roles, userActive, userCount);
+            bool recordsOk = SaveRecords(ids, titles, genreIds, directors, dates, durations, prices, sold, count);
+
+            if (categoriesOk && usersOk && recordsOk)
+            {
+                unsaved = false;
+            }
         }
 
         // Завантажує довідник. Файлу ще немає, не помилка
@@ -2109,13 +2143,22 @@ namespace Theatre
                             ref int catCount, ref int nextCatId, int catCapacity,
                             int[] userIds, string[] logins, int[] hashes, string[] fullNames,
                             string[] roles, bool[] userActive, ref int userCount, ref int nextUserId,
-                            int userCapacity)
+                            int userCapacity, ref bool unsaved)
         {
             LoadCategories(catIds, catNames, catActive, ref catCount, ref nextCatId, catCapacity);
             LoadUsers(userIds, logins, hashes, fullNames, roles, userActive,
                       ref userCount, ref nextUserId, userCapacity);
             LoadRecords(ids, titles, genreIds, directors, dates, durations, prices, sold,
                         ref count, ref nextId, capacity, catIds, catCount);
+            unsaved = false; // у пам'яті те саме, що у файлах
+        }
+
+        // Ставить запитання «так/ні». Повертає true лише для відповіді «так» (без урахування регістру й пробілів)
+        static bool AskYes(string prompt)
+        {
+            Console.Write(prompt);
+            string? answer = Console.ReadLine();
+            return answer != null && answer.Trim().ToLower() == "так";
         }
     }
 }
