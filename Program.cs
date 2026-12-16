@@ -2160,5 +2160,27 @@ namespace Theatre
             string? answer = Console.ReadLine();
             return answer != null && answer.Trim().ToLower() == "так";
         }
+
+        // Роздільник полів CSV. Українські Excel і LibreOffice чекають «;», бо кома в них десятковий роздільник.
+        const string Separator = ";";
+
+        // Готує текстове значення для CSV. Значення з роздільником, лапками або переносом рядка
+        // береться в лапки, а лапки всередині подвоюються(порядок важливий: спершу подвоюємо, потім огортаємо)
+        static string Escape(string value)
+        {
+            if (value == null)
+            {
+                return "";
+            }
+
+            bool needQuotes = value.Contains(Separator)
+                           || value.Contains("\"")
+                           || value.Contains("\n");
+            if (!needQuotes)
+            {
+                return value;
+            }
+            return "\"" + value.Replace("\"", "\"\"") + "\"";
+        }
     }
 }
