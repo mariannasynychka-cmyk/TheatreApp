@@ -2222,10 +2222,18 @@ namespace Theatre
                 Console.WriteLine($"Вивантажено вистав: {count}.");
                 Console.WriteLine($"Файл: {path}");
             }
+            catch (DirectoryNotFoundException)
+            {
+                Console.WriteLine($"Теки для файлу не існує: {Path.GetDirectoryName(path)}");
+            }
+            catch (UnauthorizedAccessException)
+            {
+                Console.WriteLine("Немає прав на запис: тека закрита або файл призначений лише для читання.");
+            }
             catch (IOException e)
             {
                 Console.WriteLine($"Не вдалося записати: {e.Message}");
-                Console.WriteLine("Можливо, файл відкритий в Excel.");
+                Console.WriteLine("Можливо, файл відкритий в Excel: закрийте його й спробуйте ще раз.");
             }
         }
 
@@ -2340,8 +2348,9 @@ namespace Theatre
             return start;
         }
 
-        // Читає всі рядки файлу records.csv. Повертає null, якщо файл прочитати не вдалося:
-        // причину метод уже сказав користувачу.
+        // Читає всі рядки файлу CSV. Повертає null, якщо файл прочитати не вдалося:
+        // причину метод уже сказав користувачу. Конкретні винятки йдуть раніше за загальний IOException:
+        // FileNotFoundException і DirectoryNotFoundException його нащадки, і якби IOException стояв першим, їхні гілки ніколи б не спрацювали.
         static string[]? ReadCsvLines(string path)
         {
             try
@@ -2351,11 +2360,23 @@ namespace Theatre
             catch (FileNotFoundException)
             {
                 Console.WriteLine($"Файл не знайдено: {path}");
+                Console.WriteLine("Спершу зробіть експорт (пункт 9, 1) або покладіть records.csv у цю теку.");
+                return null;
+            }
+            catch (DirectoryNotFoundException)
+            {
+                Console.WriteLine($"Теки з файлом не існує: {Path.GetDirectoryName(path)}");
+                return null;
+            }
+            catch (UnauthorizedAccessException)
+            {
+                Console.WriteLine("Немає прав на читання цього файлу.");
                 return null;
             }
             catch (IOException e)
             {
                 Console.WriteLine($"Не вдалося прочитати файл: {e.Message}");
+                Console.WriteLine("Можливо, файл відкритий в Excel: закрийте його й спробуйте ще раз.");
                 return null;
             }
         }
@@ -2510,7 +2531,7 @@ namespace Theatre
             }
         }
 
-        // Підменю пункту 9: експорт та імпорт CSV. Параметрів багато, бо імпорт (наступний коміт)
+        // Підменю пункту 9: експорт та імпорт CSV. Параметрів багато, бо імпорт
         // змінює сховище вистав: масиви, лічильник, наступний номер і ознаку незбережених змін.
         static void CsvMenu(int[] ids, string[] titles, int[] genreIds, string[] directors,
                             DateTime[] dates, int[] durations, double[] prices, int[] sold,
