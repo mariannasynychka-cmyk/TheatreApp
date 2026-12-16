@@ -2229,7 +2229,223 @@ namespace Theatre
             }
         }
 
-                // Підменю пункту 9: експорт та імпорт CSV. Параметрів багато, бо імпорт (наступний коміт)
+        // Перевіряє один рядок CSV. Повертає порожній рядок, якщо рядок прийнятний, інакше причину відмови.
+        // Значення віддає через out. Нічого не друкує.
+        // Усі числа й дата розбираються через TryParse: битий рядок у чужому файлі очікуваний, а не виняток.
+        static string ParseCsvRow(string line, int[] catIds, int catCount,
+                                  out int id, out string title, out int genreId, out string director,
+                                  out DateTime date, out int duration, out double price, out int ticketsSold)
+        {
+            // out-параметри мають отримати значення на будь-якій гілці
+            id = 0;
+            title = "";
+            genreId = 0;
+            director = "";
+            date = DateTime.MinValue;
+            duration = 0;
+            price = 0;
+            ticketsSold = 0;
+
+            string[] parts = line.Split(Separator);
+            if (parts.Length != 8)
+            {
+                return $"полів {parts.Length} замість 8";
+            }
+
+            if (!int.TryParse(parts[0], out id))
+            {
+                return $"«{parts[0]}» не є числом";
+            }
+            if (id < 1)
+            {
+                return $"номер {id} має бути додатним";
+            }
+
+            title = Normalize(parts[1]);
+            string error = CheckName(title, 60);
+            if (error.Length > 0)
+            {
+                return $"назва: {error}";
+            }
+
+            if (!int.TryParse(parts[2], out genreId))
+            {
+                return $"«{parts[2]}» не є числом";
+            }
+            if (CategoryIndex(catIds, catCount, genreId) == -1)
+            {
+                return $"жанру з кодом {genreId} немає в довіднику";
+            }
+
+            director = Normalize(parts[3]);
+            error = CheckName(director, 30);
+            if (error.Length > 0)
+            {
+                return $"режисер: {error}";
+            }
+
+            if (!DateTime.TryParseExact(parts[4], "dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture,
+                                        DateTimeStyles.None, out date))
+            {
+                return $"дата «{parts[4]}» не існує або не у форматі дд.мм.рррр гг:хх";
+            }
+
+            if (!int.TryParse(parts[5], out duration))
+            {
+                return $"«{parts[5]}» не є числом";
+            }
+            if (duration < 1 || duration > 600)
+            {
+                return $"тривалість {duration} поза межами 1–600";
+            }
+
+            if (!double.TryParse(parts[6], NumberStyles.Float, CultureInfo.InvariantCulture, out price))
+            {
+                return $"«{parts[6]}» не є числом (дробове пишеться з крапкою)";
+            }
+            if (!(price >= 0 && price <= 10000)) // через заперечення, щоб відсіяти й NaN
+            {
+                return $"ціна {parts[6]} поза межами 0–10000";
+            }
+
+            if (!int.TryParse(parts[7], out ticketsSold))
+            {
+                return $"«{parts[7]}» не є числом";
+            }
+            if (ticketsSold < 0 || ticketsSold > 10000)
+            {
+                return $"кількість проданих {ticketsSold} поза межами 0–10000";
+            }
+
+            return "";
+        }
+
+        // Номер першого рядка з даними: порожні рядки на початку пропускаються, а перший непорожній
+        // є заголовком, якщо його перше поле не число. Перевірка, а не наосліп пропущений рядок.
+        static int FirstDataLine(string[] lines)
+        {
+            int start = 0;
+            while (start < lines.Length && lines[start].Trim().Length == 0)
+            {
+                start++;
+            }
+            if (start < lines.Length)
+            {
+                string[] firstParts = lines[start].Split(Separator);
+                if (!int.TryParse(firstParts[0], out _))
+                {
+                    start++; // перше поле не число: це заголовок
+                }
+            }
+            return start;
+        }
+
+        // Читає всі рядки файлу records.csv. Повертає null, якщо файл прочитати не вдалося:
+        // причину метод уже сказав користувачу.
+        static string[]? ReadCsvLines(string path)
+        {
+            try
+            {
+                return File.ReadAllLines(path, Encoding.UTF8);
+            }
+            catch (FileNotFoundException)
+            {
+                Console.WriteLine($"Файл не знайдено: {path}");
+                return null;
+            }
+            catch (IOException e)
+            {
+                Console.WriteLine($"Не вдалося прочитати файл: {e.Message}");
+                return null;
+            }
+        }
+
+        // Імпорт вистав із records.csv: додає прочитане до наявних записів. Биті рядки пропускає
+        // і наприкінці дає звіт: скільки прочитано, прийнято, відкинуто й чому.
+        static void ImportCsv(int[] ids, string[] titles, int[] genreIds, string[] directors,
+                              DateTime[] dates, int[] durations, double[] prices, int[] sold,
+                              ref int count, ref int nextId, int capacity, int[] catIds, int catCount,
+                              ref bool unsaved)
+        {
+            if (catCount == 0)
+            {
+                Console.WriteLine("Довідник жанрів порожній: немає з чим звіряти коди жанрів.");
+                return;
+            }
+
+            string[]? lines = ReadCsvLines(PathTo("records.csv"));
+            if (lines == null)
+            {
+                return;
+            }
+
+            int read = 0;     // скільки рядків із даними прочитано
+            int added = 0;    // скільки прийнято
+            int badCount = 0; // скільки відкинуто
+            int[] badRows = new int[lines.Length];        // номери відкинутих рядків у файлі
+            string[] badReasons = new string[lines.Length]; // причини
+
+            for (int i = FirstDataLine(lines); i < lines.Length; i++)
+            {
+                if (lines[i].Trim().Length == 0)
+                {
+                    continue; // порожні рядки (зокрема останній) не рахуємо
+                }
+                read++;
+
+                string reason = ParseCsvRow(lines[i], catIds, catCount,
+                                            out int id, out string title, out int genreId, out string director,
+                                            out DateTime date, out int duration, out double price,
+                                            out int ticketsSold);
+                if (reason.Length == 0 && FindIndexById(ids, count, id) != -1)
+                {
+                    reason = $"номер {id} уже є в сховищі";
+                }
+                if (reason.Length == 0 && count == capacity)
+                {
+                    reason = "сховище заповнене";
+                }
+
+                if (reason.Length > 0)
+                {
+                    badRows[badCount] = i + 1; // нумерація рядків файлу з одиниці, заголовок теж рядок
+                    badReasons[badCount] = reason;
+                    badCount++;
+                    continue; // пропускаємо битий рядок, а не падаємо
+                }
+
+                ids[count] = id;
+                titles[count] = title;
+                genreIds[count] = genreId;
+                directors[count] = director;
+                dates[count] = date;
+                durations[count] = duration;
+                prices[count] = price;
+                sold[count] = ticketsSold;
+                count++;
+                added++;
+                if (id >= nextId)
+                {
+                    nextId = id + 1; // нові вистави не повторять імпортовані номери
+                }
+            }
+
+            if (added > 0)
+            {
+                unsaved = true;
+            }
+
+            Console.WriteLine();
+            Console.WriteLine($"Прочитано рядків: {read}");
+            Console.WriteLine($"Прийнято: {added}");
+            Console.WriteLine($"Відкинуто: {badCount}");
+            for (int b = 0; b < badCount; b++)
+            {
+                Console.WriteLine($"  рядок {badRows[b]}: {badReasons[b]}");
+            }
+        }
+
+        // Підменю пункту 9: експорт та імпорт CSV. Параметрів багато, бо імпорт (наступний коміт)
         // змінює сховище вистав: масиви, лічильник, наступний номер і ознаку незбережених змін.
         static void CsvMenu(int[] ids, string[] titles, int[] genreIds, string[] directors,
                             DateTime[] dates, int[] durations, double[] prices, int[] sold,
@@ -2254,7 +2470,8 @@ namespace Theatre
                         Pause();
                         break;
                     case "2":
-                        Console.WriteLine("Поки не зроблено.");
+                        ImportCsv(ids, titles, genreIds, directors, dates, durations, prices, sold,
+                                  ref count, ref nextId, capacity, catIds, catCount, ref unsaved);
                         Pause();
                         break;
                     case "0":
