@@ -147,9 +147,13 @@ namespace Theatre
                     case "9":
                         if (CheckAdmin(role))
                         {
-                            Console.WriteLine("Поки не зроблено.");
+                            CsvMenu(ids, titles, genreIds, directors, dates, durations, prices, sold,
+                                    ref count, ref nextId, Capacity, catIds, catCount, ref unsaved);
                         }
-                        Pause();
+                        else
+                        {
+                            Pause();
+                        }
                         break;
                     case "10":
                         FillSampleData(ids, titles, genreIds, directors, dates, durations, prices, sold,
@@ -224,7 +228,7 @@ namespace Theatre
             {
                 Console.WriteLine("7 — зберегти у файл");
                 Console.WriteLine("8 — завантажити з файлу");
-                Console.WriteLine("9 — експорт у CSV");
+                Console.WriteLine("9 — експорт та імпорт CSV");
                 Console.WriteLine("10 — заповнити тестовими виставами");
             }
             Console.WriteLine("11 — довідка");
@@ -2181,6 +2185,88 @@ namespace Theatre
                 return value;
             }
             return "\"" + value.Replace("\"", "\"\"") + "\"";
+        }
+
+        // Вивантажує вистави у records.csv: заголовок, роздільник із константи, дата з явним форматом, дробове з крапкою.
+        // Масив рядків на count + 1: один рядок під заголовок.
+        static void ExportCsv(int[] ids, string[] titles, int[] genreIds, string[] directors,
+                              DateTime[] dates, int[] durations, double[] prices, int[] sold, int count)
+        {
+            if (count == 0)
+            {
+                Console.WriteLine("Вистав поки немає, експортувати нічого.");
+                return;
+            }
+
+            string path = PathTo("records.csv");
+            string[] lines = new string[count + 1];
+            lines[0] = string.Join(Separator,
+                "Номер", "Назва", "Код жанру", "Режисер", "Дата й час", "Тривалість", "Ціна", "Продано");
+
+            for (int i = 0; i < count; i++)
+            {
+                lines[i + 1] = string.Join(Separator,
+                    ids[i].ToString(),
+                    Escape(titles[i]),
+                    genreIds[i].ToString(),
+                    Escape(directors[i]),
+                    dates[i].ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture),
+                    durations[i].ToString(),
+                    prices[i].ToString("F2", CultureInfo.InvariantCulture),
+                    sold[i].ToString());
+            }
+
+            try
+            {
+                File.WriteAllLines(path, lines, Encoding.UTF8);
+                Console.WriteLine($"Вивантажено вистав: {count}.");
+                Console.WriteLine($"Файл: {path}");
+            }
+            catch (IOException e)
+            {
+                Console.WriteLine($"Не вдалося записати: {e.Message}");
+                Console.WriteLine("Можливо, файл відкритий в Excel.");
+            }
+        }
+
+                // Підменю пункту 9: експорт та імпорт CSV. Параметрів багато, бо імпорт (наступний коміт)
+        // змінює сховище вистав: масиви, лічильник, наступний номер і ознаку незбережених змін.
+        static void CsvMenu(int[] ids, string[] titles, int[] genreIds, string[] directors,
+                            DateTime[] dates, int[] durations, double[] prices, int[] sold,
+                            ref int count, ref int nextId, int capacity, int[] catIds, int catCount,
+                            ref bool unsaved)
+        {
+            bool back = false;
+            while (!back)
+            {
+                Console.WriteLine("=== CSV ===");
+                Console.WriteLine("1 — експорт у CSV");
+                Console.WriteLine("2 — імпорт із CSV");
+                Console.WriteLine("0 — назад");
+                Console.Write("Ваш вибір: ");
+                string? choice = Console.ReadLine();
+                Console.WriteLine();
+
+                switch (choice)
+                {
+                    case "1":
+                        ExportCsv(ids, titles, genreIds, directors, dates, durations, prices, sold, count);
+                        Pause();
+                        break;
+                    case "2":
+                        Console.WriteLine("Поки не зроблено.");
+                        Pause();
+                        break;
+                    case "0":
+                        back = true;
+                        Console.Clear();
+                        break;
+                    default:
+                        Console.WriteLine("Немає такого пункту. Спробуйте ще раз.");
+                        Pause();
+                        break;
+                }
+            }
         }
     }
 }
