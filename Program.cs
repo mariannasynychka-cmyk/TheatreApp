@@ -2360,8 +2360,18 @@ namespace Theatre
             }
         }
 
-        // Імпорт вистав із records.csv: додає прочитане до наявних записів. Биті рядки пропускає
-        // і наприкінці дає звіт: скільки прочитано, прийнято, відкинуто й чому.
+        // Питає, що робити з прочитаним: додати до наявних записів чи замінити ними все сховище.
+        // Повертає true для «замінити».
+        static bool AskReplaceMode()
+        {
+            Console.WriteLine("1 — додати прочитане до наявних записів");
+            Console.WriteLine("2 — замінити ним усе сховище");
+            return ReadInt("Режим імпорту", 1, 2) == 2;
+        }
+
+        // Імпорт вистав із records.csv. Спершу кожен рядок перевіряється й іде в тимчасові масиви
+        // потім у сховище: якщо файл зіпсований повністю, режим «замінити» не знищить наявні дані.
+        // Якщо прийнятих рядків більше, ніж вміщає сховище, береться скільки влізе, решту рахуємо й кажемо.
         static void ImportCsv(int[] ids, string[] titles, int[] genreIds, string[] directors,
                               DateTime[] dates, int[] durations, double[] prices, int[] sold,
                               ref int count, ref int nextId, int capacity, int[] catIds, int catCount,
@@ -2373,23 +2383,42 @@ namespace Theatre
                 return;
             }
 
+            bool replace = AskReplaceMode(); // вибір до початку, як вимагає завдання
+            if (replace && count > 0 &&
+                !AskYes($"Усі наявні вистави ({count}) буде замінено. Продовжити? (так/ні): "))
+            {
+                Console.WriteLine("Скасовано.");
+                return;
+            }
+
             string[]? lines = ReadCsvLines(PathTo("records.csv"));
             if (lines == null)
             {
                 return;
             }
 
-            int read = 0;     // скільки рядків із даними прочитано
-            int added = 0;    // скільки прийнято
-            int badCount = 0; // скільки відкинуто
-            int[] badRows = new int[lines.Length];        // номери відкинутих рядків у файлі
-            string[] badReasons = new string[lines.Length]; // причини
+            // Тимчасове сховище прийнятих рядків; розмір із запасом: рядків у файлі не більше за lines.Length
+            int n = lines.Length;
+            int[] tIds = new int[n];
+            string[] tTitles = new string[n];
+            int[] tGenreIds = new int[n];
+            string[] tDirectors = new string[n];
+            DateTime[] tDates = new DateTime[n];
+            int[] tDurations = new int[n];
+            double[] tPrices = new double[n];
+            int[] tSold = new int[n];
+            int tCount = 0;
 
-            for (int i = FirstDataLine(lines); i < lines.Length; i++)
+            int read = 0;
+            int badCount = 0;
+            int[] badRows = new int[n];
+            string[] badReasons = new string[n];
+
+            for (int i = FirstDataLine(lines); i < n; i++)
             {
                 if (lines[i].Trim().Length == 0)
                 {
-                    continue; // порожні рядки (зокрема останній) не рахуємо
+                    continue;
                 }
                 read++;
 
@@ -2397,42 +2426,74 @@ namespace Theatre
                                             out int id, out string title, out int genreId, out string director,
                                             out DateTime date, out int duration, out double price,
                                             out int ticketsSold);
-                if (reason.Length == 0 && FindIndexById(ids, count, id) != -1)
+                if (reason.Length == 0 && FindIndexById(tIds, tCount, id) != -1)
                 {
-                    reason = $"номер {id} уже є в сховищі";
+                    reason = $"номер {id} уже зустрівся у файлі вище";
                 }
-                if (reason.Length == 0 && count == capacity)
+                if (reason.Length == 0 && !replace && FindIndexById(ids, count, id) != -1)
                 {
-                    reason = "сховище заповнене";
+                    reason = $"номер {id} уже є в сховищі"; // у режимі «замінити» наявні записи зникнуть, тож не заважають
                 }
 
                 if (reason.Length > 0)
                 {
-                    badRows[badCount] = i + 1; // нумерація рядків файлу з одиниці, заголовок теж рядок
+                    badRows[badCount] = i + 1;
                     badReasons[badCount] = reason;
                     badCount++;
-                    continue; // пропускаємо битий рядок, а не падаємо
+                    continue;
                 }
 
-                ids[count] = id;
-                titles[count] = title;
-                genreIds[count] = genreId;
-                directors[count] = director;
-                dates[count] = date;
-                durations[count] = duration;
-                prices[count] = price;
-                sold[count] = ticketsSold;
-                count++;
-                added++;
-                if (id >= nextId)
-                {
-                    nextId = id + 1; // нові вистави не повторять імпортовані номери
-                }
+                tIds[tCount] = id;
+                tTitles[tCount] = title;
+                tGenreIds[tCount] = genreId;
+                tDirectors[tCount] = director;
+                tDates[tCount] = date;
+                tDurations[tCount] = duration;
+                tPrices[tCount] = price;
+                tSold[tCount] = ticketsSold;
+                tCount++;
             }
 
-            if (added > 0)
+            int added = 0;
+            int overflow = 0; // прийнято, але не влізло
+
+            if (replace && tCount == 0)
             {
-                unsaved = true;
+                Console.WriteLine("У файлі немає жодного придатного рядка, тому наявні вистави не замінено.");
+            }
+            else
+            {
+                if (replace)
+                {
+                    count = 0; // сховище очищається лише тепер, коли є чим його замінити
+                    nextId = 1;
+                }
+                for (int k = 0; k < tCount; k++)
+                {
+                    if (count == capacity)
+                    {
+                        overflow++;
+                        continue;
+                    }
+                    ids[count] = tIds[k];
+                    titles[count] = tTitles[k];
+                    genreIds[count] = tGenreIds[k];
+                    directors[count] = tDirectors[k];
+                    dates[count] = tDates[k];
+                    durations[count] = tDurations[k];
+                    prices[count] = tPrices[k];
+                    sold[count] = tSold[k];
+                    if (ids[count] >= nextId)
+                    {
+                        nextId = ids[count] + 1;
+                    }
+                    count++;
+                    added++;
+                }
+                if (added > 0 || replace)
+                {
+                    unsaved = true;
+                }
             }
 
             Console.WriteLine();
@@ -2442,6 +2503,10 @@ namespace Theatre
             for (int b = 0; b < badCount; b++)
             {
                 Console.WriteLine($"  рядок {badRows[b]}: {badReasons[b]}");
+            }
+            if (overflow > 0)
+            {
+                Console.WriteLine($"Не вмістилося у сховище (місткість {capacity}): {overflow} — ці рядки лишилися поза межами.");
             }
         }
 
